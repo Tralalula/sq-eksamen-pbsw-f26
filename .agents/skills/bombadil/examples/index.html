@@ -1,0 +1,21 @@
+<!doctype html>
+<meta charset=utf-8><title>Two responses</title>
+<body data-step="0">
+<select><option>Blue</option><option>Green</option></select>
+<output></output><button>Next event</button>
+<script>
+const picker = document.querySelector("select");
+const out = document.querySelector("output");
+const mode = location.pathname.slice(1);
+const render = value => {
+    if (mode === "broken" || picker.value === value) out.textContent = value;
+};
+document.querySelector("button").onclick = () => {
+    const state = document.body.dataset;
+    if (mode === "blocked") return;
+    if (state.step === "0") picker.value = "Green";
+    if (state.step === "1") render("Green");
+    if (state.step === "2") render("Blue");
+    state.step = String(Math.min(Number(state.step) + 1, 3));
+};
+</script>

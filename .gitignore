@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+*.local
+node_modules/
+__pycache__/
+*.pyc
+.tools/
+.private/
+raw/
+fetched/
+*.trace
+*.qcow2
+*.pem
+*.key

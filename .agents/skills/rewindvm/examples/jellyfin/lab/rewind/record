@@ -1,0 +1,43 @@
+#!/bin/bash
+# Run as sqlab in a new directory containing lab/rewind/test.py and jelly-tests/setup.py.
+set -euo pipefail
+umask 077
+unset XDG_RUNTIME_DIR
+command -v rewind >/dev/null || { echo "Put RewindVM on PATH" >&2; exit 1; }
+exec 9>"$HOME/.sq-lock"
+flock -w 300 9
+mkdir pinned
+cp flake.nix flake.lock pinned/
+nix_build=(nix --extra-experimental-features "nix-command flakes" build --no-write-lock-file)
+"${nix_build[@]}" --out-link python-env "path:$PWD/pinned#python"
+"${nix_build[@]}" --out-link media-env "path:$PWD/pinned#media"
+ffmpeg=./media-env-bin/bin/ffmpeg
+if [[ ! -x "$ffmpeg" ]]; then ffmpeg=./media-env/bin/ffmpeg; fi
+test -x "$ffmpeg"
+py=$(readlink -f python-env)
+archive=${JELLY_ARCHIVE:-"$PWD/jelly.tar"}
+if [[ ! -f "$archive" ]]; then
+  skopeo copy docker://docker.io/jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771 "docker-archive:$PWD/jelly.tar:sq:fixture"
+  archive="$PWD/jelly.tar"
+fi
+config=995797bf87597b4247190e0034827f7887b34e75a4f603374591eab4f44172cb
+test -x "$py/bin/python3"
+echo "d35b2b42addadeab03acfa4b829977dd4f1f81f3685db207236f255699f27389  jelly-tests/setup.py" | sha256sum -c
+tar -xOf "$archive" "$config.json" | sha256sum -c <(echo "$config  -")
+tar -xOf "$archive" manifest.json | python3 -c 'import json,sys; items=json.load(sys.stdin); assert len(items)==1 and items[0]["Config"]==sys.argv[1]+".json"' "$config"
+apt-get download umoci
+dpkg-deb -x umoci*.deb tools
+skopeo copy --dest-compress-format gzip "docker-archive:$archive" oci:oci:jf
+tools/usr/bin/umoci unpack --rootless --image oci:jf bundle
+mkdir -p 'media/Beacon/Season 01'
+for n in 1 2 3 4; do
+  "$ffmpeg" -loglevel error -f lavfi -i "color=c=blue:s=320x180:r=10" -f lavfi -i "sine=frequency=${n}00" -t 180 -c:v libx264 -preset ultrafast -c:a aac -movflags +faststart "media/Beacon/Season 01/Beacon S01E0$n.mp4"
+done
+root=bundle/rootfs
+nix-store -qR "$py" > closure.txt
+while read -r store_path; do cp -a --parents "$store_path" "$root"; done < closure.txt
+cp -r media/. "$root/media/"
+sed s/18124/8096/g jelly-tests/setup.py >"$root/setup.py"
+cp lab/rewind/test.py "$root/test.py"
+python3 -c 'import json;json.dump(json.load(open("bundle/config.json"))["process"]["env"],open("bundle/rootfs/image-env.json","w"))'
+timeout 420 rewind run --cpu host --mem 8192 --clock exits --seed 125 --epoch 1797724800 --timeout 300 --root bundle/rootfs -- "$py/bin/python3" -u /test.py

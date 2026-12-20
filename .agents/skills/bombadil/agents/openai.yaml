@@ -1,0 +1,6 @@
+interface:
+  display_name: "Bombadil"
+  short_description: "Test browser behaviour with generated actions"
+  default_prompt: "Use $bombadil to check an observable UI property and its controls in a disposable browser."
+policy:
+  allow_implicit_invocation: true

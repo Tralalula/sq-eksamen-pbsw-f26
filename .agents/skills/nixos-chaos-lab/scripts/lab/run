@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+import argparse
+import base64
+import datetime
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import subprocess as sp
+import tempfile
+import uuid
+
+root = Path(__file__).resolve().parents[1]
+os.chdir(root)
+home = Path.home()
+cache = home/'cache'
+scratch = home/'.sq-trial'
+cases = ['fixture', 'wait', 'pause']
+image_id = 'sha256:995797bf87597b4247190e0034827f7887b34e75a4f603374591eab4f44172cb'
+parser = argparse.ArgumentParser()
+parser.add_argument('scenario', choices=['demo','preflight','cleanup']+cases)
+parser.add_argument('--seed', type=int, default=125)
+parser.add_argument('--workload', choices=['jellyfin'], default='jellyfin')
+parser.add_argument('--build', choices=['12.4.0'], default='12.4.0')
+a = parser.parse_args()
+if os.getuid()==0 or not 0 <= a.seed < 2**31:
+    parser.error('use the lab account and a nonnegative 31-bit seed')
+os.umask(0o077)
+lock = (home/'.sq-lock').open('a')
+fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+os.environ.pop('XDG_RUNTIME_DIR', None)
+
+
+def digest(path, algorithm='sha256'):
+    with open(path,'rb') as f:
+        return hashlib.file_digest(f,algorithm)
+
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+def cleanup():
+    if scratch.exists():
+        shutil.rmtree(scratch)
+
+
+def prepare():
+    cache.mkdir(exist_ok=True)
+    nix = ['nix','--extra-experimental-features','nix-command flakes']
+    with tempfile.TemporaryDirectory(dir=home) as src:
+        for name in ['flake.nix','guest.nix','flake.lock']:
+            shutil.copy(Path('lab')/name,src)
+        runner = sp.check_output(nix+['build','--no-write-lock-file','--print-out-paths',
+            '--out-link',str(home/'sq-guest'),'path:'+src], text=True).strip()
+    archive = cache/'jelly.tar'
+    stamp = cache/'image.json'
+    if not (stamp.exists() and archive.exists() and
+            json.loads(stamp.read_text()) == [ref,digest(archive).hexdigest()]):
+        with tempfile.TemporaryDirectory(dir=cache) as tmp:
+            sp.run(['skopeo','copy','docker://docker.io/'+ref,
+                    'docker-archive:'+tmp+'/image.tar:sq:fixture'],check=True,timeout=900)
+            os.replace(tmp+'/image.tar',archive)
+        stamp.write_text(json.dumps([ref,digest(archive).hexdigest()]))
+    files = [archive]
+    packages = json.loads(Path('jelly-tests/package-lock.json').read_text())['packages']
+    for name in ['@hegeldev/hegel','@hegeldev/hegel-linux-x64','koffi','@koromix/koffi-linux-x64']:
+        dep = packages['node_modules/'+name]
+        dest = cache/(name.replace('/','+')+'.tgz')
+        if not dest.exists():
+            sp.run(['curl','-fsSL','--max-time','120','--retry','3',dep['resolved'],'-o',dest],check=True)
+        if 'sha512-'+base64.b64encode(digest(dest,'sha512').digest()).decode() != dep['integrity']:
+            dest.unlink()
+            raise ValueError(name)
+        files.append(dest)
+    return runner, files
+
+
+def interrupt(*_):
+    raise KeyboardInterrupt
+
+
+def trial(case):
+    scratch.mkdir()
+    folder = scratch/'input'
+    folder.mkdir()
+    for path in files:
+        os.link(path,folder/path.name)
+    shutil.copy('lab/trial.py',folder)
+    (folder/'jelly-tests').mkdir()
+    for name in hashes:
+        if name.startswith('jelly-tests/'):
+            shutil.copy(name,folder/name)
+    (folder/'request').write_text(json.dumps([case,a.seed,image_id]))
+    entry = dict(scenario=case, attempts=1, start=now(), status='infrastructure', qualifying=0,
+                 replay=f'./lab/run {case} --seed {a.seed} --workload {a.workload} --build {a.build}')
+    with (scratch/'console').open('wb') as log:
+        proc = sp.Popen([runner], cwd=scratch, stdin=sp.DEVNULL, stdout=log, stderr=log,
+                        pass_fds=(lock.fileno(),))
+        try:
+            entry['qemu_exit'] = proc.wait(timeout=480)
+            output = scratch/'result'
+            if proc.returncode == 0 and output.stat().st_size < 16384:
+                data = json.loads(output.read_text())
+                if data['scenario']==case and data['seed']==a.seed:
+                    entry.update(data)
+        except (ValueError, KeyError, OSError, sp.TimeoutExpired) as e:
+            entry['error'] = type(e).__name__
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+    entry['end'] = now()
+    return entry
+
+
+signal.signal(signal.SIGTERM, interrupt)
+signal.signal(signal.SIGHUP, interrupt)
+if a.scenario=='cleanup':
+    cleanup()
+    raise SystemExit
+if not os.access('/dev/kvm',os.R_OK|os.W_OK):
+    raise SystemExit('KVM unavailable')
+if a.scenario=='preflight':
+    for cmd in ['id','uname -r','lscpu','free -h','lsblk','df -h /','nix --version','ss -lntu']:
+        sp.run(cmd.split(),check=True)
+    raise SystemExit
+hashes = {p:digest(p).hexdigest() for p in Path('lab/inputs').read_text().splitlines()}
+ref = Path('jelly-tests/start.sh').read_text().split()[-1]
+runner, files = prepare()
+run_id = str(uuid.uuid4())
+out = home/'results'/run_id
+out.mkdir(parents=True)
+print(out,flush=True)
+origin = Path('.sq-source')
+if origin.exists():
+    source = json.loads(origin.read_text())
+else:
+    source = dict(revision=sp.run(['git','rev-parse','--verify','--quiet','HEAD'],capture_output=True,text=True).stdout.strip() or None,
+                  dirty=bool(sp.check_output(['git','status','--porcelain'])))
+manifest = dict(id=run_id, started=now(), inputs=hashes, source=source,
+                guest=runner, image=ref, lock=hashes['lab/flake.lock'],
+                nix=sp.check_output(['nix','--version'],text=True).strip(),
+                skopeo=sp.check_output(['skopeo','--version'],text=True).strip(),
+                invocation=['./lab/run',*os.sys.argv[1:]], config=image_id, resources=dict(vcpu=2,ram_mib=8192,kvm=True),
+                artifacts={p.name:digest(p).hexdigest() for p in files}, trials=[], **vars(a))
+ok = True
+for case in cases if a.scenario=='demo' else [a.scenario]:
+    cleanup()
+    try:
+        row = trial(case)
+    finally:
+        cleanup()
+    print(row,flush=True)
+    manifest['trials'].append(row)
+    ok &= row['status']=='pass'
+    manifest['updated'] = now()
+    (out/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+    (out/'summary.txt').write_text(''.join(f"{r['scenario']} {r['status']} {r.get('actual',r.get('log',''))}\n" for r in manifest['trials']))
+raise SystemExit(int(not ok))

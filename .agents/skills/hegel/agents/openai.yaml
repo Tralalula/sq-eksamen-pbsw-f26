@@ -1,0 +1,6 @@
+interface:
+  display_name: "Hegel"
+  short_description: "Generate and shrink property-based test cases"
+  default_prompt: "Use $hegel to generate input histories and reduce reproducible counterexamples."
+policy:
+  allow_implicit_invocation: true

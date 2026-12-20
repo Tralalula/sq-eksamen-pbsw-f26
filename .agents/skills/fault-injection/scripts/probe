@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Stage five reviewed files, build a sibling VM, fetch a small JSON over SSH."""
+
+from pathlib import Path
+import hashlib
+import io
+import json
+import os
+import shlex
+import subprocess
+import tarfile
+import sys
+
+base = Path(__file__).resolve().parent
+lab = base / "lab"
+files = {
+    "flake.lock": lab / "flake.lock",
+    "flake.nix": lab / "flake.nix",
+    "base.nix": lab / "guest.nix",
+    "guest.nix": base / "tools.nix",
+    "input/trial.py": base / "trial.py",
+}
+buf = io.BytesIO()
+with tarfile.open(fileobj=buf, mode="w") as archive:
+    for name, p in files.items():
+        if p.is_symlink() or not p.is_file():
+            raise ValueError(p)
+        archive.add(p, arcname=name, recursive=False)
+remote = r"""
+set -eu
+cd /home/sqlab
+umask 077
+exec 9>.sq-lock
+flock -n 9 || exit 75
+dir=$(mktemp -d "$HOME/sq-probes.XXXXXXXX")
+trap 'rm -rf -- "$dir"' EXIT
+cd "$dir"
+tar xf -
+mkdir spec
+mv *.nix flake.lock spec/
+timeout 420 nix --extra-experimental-features 'nix-command flakes' build --no-write-lock-file --out-link vm "path:$dir/spec"
+readlink vm
+timeout 150 ./vm >console 2>&1 || { tail -30 console >&2; exit 1; }
+test -s result || { tail -40 console >&2; exit 1; }
+head -c 32768 result
+"""
+cmd = [
+    "ssh",
+    "-oBatchMode=yes",
+    "-oForwardAgent=no",
+    "-oStrictHostKeyChecking=yes",
+    "root@" + os.environ["SQ_HOST"],
+    "runuser -u sqlab -- bash -c " + shlex.quote(remote),
+]
+result = subprocess.run(cmd, input=buf.getvalue(), stdout=subprocess.PIPE)
+if result.returncode == 75:
+    print("Lab busy. Retry after the current trial completes.", file=sys.stderr)
+    sys.exit(75)
+if result.returncode:
+    sys.exit(result.returncode)
+vm, raw = result.stdout.decode().split("\n", 1)
+data = json.loads(raw)
+data.update(
+    vm=vm,
+    inputs={k: hashlib.sha256(p.read_bytes()).hexdigest() for k, p in files.items()},
+)
+print(json.dumps(data, indent=2))
+sys.exit(int(any(t["status"] != "pass" for t in data["probes"].values())))

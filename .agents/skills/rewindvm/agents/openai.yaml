@@ -1,0 +1,6 @@
+interface:
+  display_name: "RewindVM"
+  short_description: "Record and replay schedule-sensitive workloads"
+  default_prompt: "Use $rewindvm to record a fixed workload and compare a replay with a schedule fork."
+policy:
+  allow_implicit_invocation: true

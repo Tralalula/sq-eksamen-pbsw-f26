@@ -1,0 +1,11 @@
+lab/inputs
+lab/flake.nix
+lab/flake.lock
+lab/guest.nix
+lab/run
+lab/trial.py
+jelly-tests/package.json
+jelly-tests/package-lock.json
+jelly-tests/start.sh
+jelly-tests/setup.py
+jelly-tests/checks.mjs

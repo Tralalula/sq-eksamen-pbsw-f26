@@ -1,0 +1,6 @@
+interface:
+  display_name: "Property catalogue"
+  short_description: "Derive candidate properties from the target"
+  default_prompt: "Use $property-catalogue to derive candidate properties from the supplied target and document the alternative explanations."
+policy:
+  allow_implicit_invocation: true

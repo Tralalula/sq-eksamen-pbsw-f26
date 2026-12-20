@@ -1,0 +1,46 @@
+#!/bin/bash
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -q
+apt-get install -y --no-install-recommends nix-bin nix-setup-systemd ca-certificates curl skopeo nftables python3 xz-utils
+systemctl enable --now nix-daemon.service
+if ! id sqlab >/dev/null 2>&1; then
+  useradd -m -s /bin/bash -G kvm sqlab
+fi
+usermod -aG nix-users sqlab
+id sqlab
+runuser -u sqlab -- test -w /dev/kvm
+# Dedicated table. Keep all existing rules and allow SSH before default drop.
+unit=/etc/systemd/system/sq-input.service
+if ! test -e "$unit"; then
+  test ! -e /etc/sq-input.nft
+  cat >/etc/sq-input.nft <<'RULES'
+table inet sq_input {
+ chain input {
+  type filter hook input priority 5; policy drop;
+  iifname "lo" accept
+  ct state established,related accept
+  tcp dport 22 accept
+  meta l4proto { icmp, ipv6-icmp } accept
+  udp sport 67 udp dport 68 accept
+  udp sport 547 udp dport 546 accept
+ }
+}
+RULES
+  nft -c -f /etc/sq-input.nft
+  cat >"$unit" <<'UNIT'
+[Unit]
+After=nftables.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/sq-input.nft
+ExecStop=/usr/sbin/nft delete table inet sq_input
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload
+fi
+systemctl enable --now sq-input
+nft list table inet sq_input
+runuser -u sqlab -- nix --extra-experimental-features nix-command store ping
