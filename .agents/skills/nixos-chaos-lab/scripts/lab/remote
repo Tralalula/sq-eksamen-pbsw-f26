@@ -12,7 +12,10 @@ import tarfile
 import uuid
 
 os.chdir(Path(__file__).resolve().parents[1])
-ssh = ['ssh','-oBatchMode=yes','-oForwardAgent=no','-oStrictHostKeyChecking=yes','root@'+os.environ['SQ_HOST']]
+if not os.environ.get("SCALEWAY_IP"):
+    raise SystemExit("Set SCALEWAY_IP to the verified lab host before running this command.")
+
+ssh = ['ssh','-oBatchMode=yes','-oForwardAgent=no','-oStrictHostKeyChecking=yes','root@'+os.environ['SCALEWAY_IP']]
 cmd, *args = sys.argv[1:]
 
 

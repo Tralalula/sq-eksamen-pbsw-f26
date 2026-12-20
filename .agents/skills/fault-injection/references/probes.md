@@ -3,8 +3,8 @@
 Use a Python 3.11+ workstation with OpenSSH and an operator-verified host key. The launcher connects to root on port 22, runs as sqlab and requires a prepared x86-64 lab with Nix and KVM permissions. From the skill directory run all seven checks in a single fresh guest.
 
 ```bash
-: "${SQ_HOST:?set the verified host}"
-export SQ_HOST
+: "${SCALEWAY_IP:?set the verified host}"
+export SCALEWAY_IP
 RESULT=$(mktemp)
 echo "$RESULT"
 ./scripts/probe > "$RESULT" && python3 -m json.tool "$RESULT"

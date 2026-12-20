@@ -6,6 +6,8 @@ Jellyfin 12.4.0 is the case study. The research concerns the testing method. Thi
 
 ## Start here
 
+See [Coordinator environment](AGENTS.md#coordinator-environment) for the pinned source export, provider variable names and configured Scaleway host.
+
 1. Read [the protocol](PROTOCOL.md). Record the agreed scope and budgets in a copy of the [campaign sheet](templates/campaign.md). Freeze the target and evaluation criteria before discovery.
 2. Give each independent researcher the same target snapshot, the discovery prompt in the protocol and the [catalogue skill](.agents/skills/property-catalogue/SKILL.md) with its references. Keep their work separate until proposals are sealed.
 3. Merge proposals using the [property worksheet](.agents/skills/property-catalogue/references/worksheet.md). Choose the [operator tools](#operator-tools) needed for each selected rule.
@@ -31,7 +33,8 @@ The reusable runner lives inside the NixOS skill. Run the following from the rep
 ```sh
 python3 tools/check.py
 cd .agents/skills/nixos-chaos-lab/scripts
-export SQ_HOST=YOUR_VERIFIED_HOST
+: "${SCALEWAY_IP:?Set the verified lab host in your environment}"
+export SCALEWAY_IP
 ./lab/remote preflight
 ./lab/remote demo --seed 125
 # Set RUN_ID to the UUID printed by the demo.

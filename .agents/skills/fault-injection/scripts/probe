@@ -11,6 +11,9 @@ import subprocess
 import tarfile
 import sys
 
+if not os.environ.get("SCALEWAY_IP"):
+    raise SystemExit("Set SCALEWAY_IP to the verified lab host before running this command.")
+
 base = Path(__file__).resolve().parent
 lab = base / "lab"
 files = {
@@ -49,7 +52,7 @@ cmd = [
     "-oBatchMode=yes",
     "-oForwardAgent=no",
     "-oStrictHostKeyChecking=yes",
-    "root@" + os.environ["SQ_HOST"],
+    "root@" + os.environ["SCALEWAY_IP"],
     "runuser -u sqlab -- bash -c " + shlex.quote(remote),
 ]
 result = subprocess.run(cmd, input=buf.getvalue(), stdout=subprocess.PIPE)
