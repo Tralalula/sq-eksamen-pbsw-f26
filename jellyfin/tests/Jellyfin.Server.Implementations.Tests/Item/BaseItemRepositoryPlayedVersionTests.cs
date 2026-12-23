@@ -95,6 +95,100 @@ public sealed class BaseItemRepositoryPlayedVersionTests : SqliteDbTestFixture
         Assert.Contains(_partiallyPlayedSeries, resumable);
     }
 
+    [Fact]
+    public void IsResumable_DropsMultiVersionMovieWhenNewerAlternateCompleted()
+    {
+        var primaryId = Guid.NewGuid();
+        var alternateId = Guid.NewGuid();
+        var t1 = new DateTime(2026, 12, 20, 10, 0, 0, DateTimeKind.Utc);
+        var t2 = new DateTime(2026, 12, 20, 12, 0, 0, DateTimeKind.Utc);
+
+        using (var context = CreateDbContext())
+        {
+            AddItem(context, primaryId, MovieType, "Solaris UHD");
+            AddAlternateVersionWithId(context, primaryId, alternateId, MovieType, "Solaris HD");
+            AddUserData(context, primaryId, played: false, positionTicks: 200_000_000, lastPlayedDate: t1);
+            AddUserData(context, alternateId, played: true, positionTicks: 0, lastPlayedDate: t2);
+            context.SaveChanges();
+        }
+
+        var resumable = _repository.GetItemIdsList(new InternalItemsQuery(_user) { IncludeItemTypes = [BaseItemKind.Movie], IsResumable = true });
+        var notResumable = _repository.GetItemIdsList(new InternalItemsQuery(_user) { IncludeItemTypes = [BaseItemKind.Movie], IsResumable = false });
+
+        Assert.DoesNotContain(primaryId, resumable);
+        Assert.DoesNotContain(alternateId, resumable);
+        Assert.Contains(primaryId, notResumable);
+    }
+
+    [Fact]
+    public void IsResumable_DropsMultiVersionMovieWhenNewerPrimaryCompletedWhileAlternateInProgress()
+    {
+        var primaryId = Guid.NewGuid();
+        var alternateId = Guid.NewGuid();
+        var t1 = new DateTime(2026, 12, 20, 10, 0, 0, DateTimeKind.Utc);
+        var t2 = new DateTime(2026, 12, 20, 12, 0, 0, DateTimeKind.Utc);
+
+        using (var context = CreateDbContext())
+        {
+            AddItem(context, primaryId, MovieType, "Reverse UHD");
+            AddAlternateVersionWithId(context, primaryId, alternateId, MovieType, "Reverse HD");
+            AddUserData(context, alternateId, played: false, positionTicks: 200_000_000, lastPlayedDate: t1);
+            AddUserData(context, primaryId, played: true, positionTicks: 0, lastPlayedDate: t2);
+            context.SaveChanges();
+        }
+
+        var resumable = _repository.GetItemIdsList(new InternalItemsQuery(_user) { IncludeItemTypes = [BaseItemKind.Movie], IsResumable = true });
+
+        Assert.DoesNotContain(primaryId, resumable);
+        Assert.DoesNotContain(alternateId, resumable);
+    }
+
+    [Fact]
+    public void IsResumable_KeepsMultiVersionMovieWhenRewatchingPrimaryAfterOlderAlternateCompletion()
+    {
+        var primaryId = Guid.NewGuid();
+        var alternateId = Guid.NewGuid();
+        var t1 = new DateTime(2026, 12, 20, 10, 0, 0, DateTimeKind.Utc);
+        var t2 = new DateTime(2026, 12, 20, 12, 0, 0, DateTimeKind.Utc);
+
+        using (var context = CreateDbContext())
+        {
+            AddItem(context, primaryId, MovieType, "Rewatch UHD");
+            AddAlternateVersionWithId(context, primaryId, alternateId, MovieType, "Rewatch HD");
+            AddUserData(context, alternateId, played: true, positionTicks: 0, lastPlayedDate: t1);
+            AddUserData(context, primaryId, played: false, positionTicks: 200_000_000, lastPlayedDate: t2);
+            context.SaveChanges();
+        }
+
+        var resumable = _repository.GetItemIdsList(new InternalItemsQuery(_user) { IncludeItemTypes = [BaseItemKind.Movie], IsResumable = true });
+
+        Assert.Contains(primaryId, resumable);
+        Assert.DoesNotContain(alternateId, resumable);
+    }
+
+    [Fact]
+    public void IsResumable_KeepsMostRecentInProgressVersionWhenBothVersionsInProgress()
+    {
+        var primaryId = Guid.NewGuid();
+        var alternateId = Guid.NewGuid();
+        var t1 = new DateTime(2026, 12, 20, 10, 0, 0, DateTimeKind.Utc);
+        var t2 = new DateTime(2026, 12, 20, 12, 0, 0, DateTimeKind.Utc);
+
+        using (var context = CreateDbContext())
+        {
+            AddItem(context, primaryId, MovieType, "BothPartial UHD");
+            AddAlternateVersionWithId(context, primaryId, alternateId, MovieType, "BothPartial HD");
+            AddUserData(context, primaryId, played: false, positionTicks: 100_000_000, lastPlayedDate: t1);
+            AddUserData(context, alternateId, played: false, positionTicks: 250_000_000, lastPlayedDate: t2);
+            context.SaveChanges();
+        }
+
+        var resumable = _repository.GetItemIdsList(new InternalItemsQuery(_user) { IncludeItemTypes = [BaseItemKind.Movie], IsResumable = true });
+
+        Assert.DoesNotContain(primaryId, resumable);
+        Assert.Contains(alternateId, resumable);
+    }
+
     private HashSet<Guid> Ids(BaseItemKind kind, bool isPlayed)
         => _repository
             .GetItemList(new InternalItemsQuery(_user)
@@ -207,12 +301,28 @@ public sealed class BaseItemRepositoryPlayedVersionTests : SqliteDbTestFixture
     }
 
     private void AddPlayedUserData(JellyfinDbContext context, Guid itemId)
+        => AddUserData(context, itemId, played: true, positionTicks: 0, lastPlayedDate: null);
+
+    private void AddAlternateVersionWithId(JellyfinDbContext context, Guid primaryId, Guid alternateId, string type, string name)
+        => context.BaseItems.Add(new BaseItemEntity
+        {
+            Id = alternateId,
+            Type = type,
+            Name = name,
+            SortName = name,
+            PresentationUniqueKey = primaryId.ToString("N"),
+            PrimaryVersionId = primaryId
+        });
+
+    private void AddUserData(JellyfinDbContext context, Guid itemId, bool played, long positionTicks, DateTime? lastPlayedDate)
         => context.UserData.Add(new UserData
         {
             ItemId = itemId,
             UserId = _user.Id,
             CustomDataKey = itemId.ToString("N"),
-            Played = true,
+            Played = played,
+            PlaybackPositionTicks = positionTicks,
+            LastPlayedDate = lastPlayedDate,
             Item = null!,
             User = null!
         });

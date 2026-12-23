@@ -1,0 +1,39 @@
+{
+  "fault_id": "FAULT-R3-02",
+  "property_id": "PROP-07",
+  "patched_image": "jellyfin-sq-patched:FAULT-R3-02",
+  "elapsed_s": 26.23,
+  "primary_version": "Solaris_UHD",
+  "alternate_version": "Solaris_HD",
+  "observations": {
+    "resume_before": [
+      "ControlMovie_Single",
+      "Solaris_UHD"
+    ],
+    "resume_after_alt_completion": [],
+    "resume_after_cold_restart": [],
+    "resume_on_rewatch_t3": [
+      "Solaris_UHD"
+    ],
+    "resume_alt_in_progress_t4": [
+      "Solaris_HD"
+    ],
+    "resume_after_reverse_primary_completion_t5": [],
+    "single_dto": {
+      "Played": true,
+      "PlaybackPositionTicks": 0
+    },
+    "batch_dto": {
+      "Played": true,
+      "PlaybackPositionTicks": 0
+    }
+  },
+  "checks": {
+    "control_single_version_cleared": true,
+    "control_dto_parity_holds": true,
+    "fixed_alt_completion_clears_resume": true,
+    "boundary_1_rewatch_reenters_resume": true,
+    "boundary_2_reverse_direction_clears_resume": true
+  },
+  "all_verified": true
+}

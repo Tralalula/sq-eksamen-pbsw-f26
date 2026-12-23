@@ -1,0 +1,25 @@
+
+=== Round 5 E2E Verification: FAULT-R3-02 (PROP-07) on jellyfin-sq-patched:FAULT-R3-02 ===
+
+[1/5] Merged pair: primary=Solaris_UHD, alternate=Solaris_HD; control=ControlMovie_Single
+      Resume before completion: ['ControlMovie_Single', 'Solaris_UHD']
+[2/5] Checking DTO parity & /Items/Resume after alternate completion...
+      Single DTO: Played=True, Ticks=0
+      Batch DTO : Played=True, Ticks=0
+      /Items/Resume after alternate completion: []
+[3/5] Checking cold restart persistence...
+      /Items/Resume after cold restart: []
+[4/5] Boundary 1 (Rewatch): Partial progress on primary P at t3 > t2 re-enters Continue Watching...
+      /Items/Resume on rewatch (t3 > t2): ['Solaris_UHD']
+[5/5] Boundary 2 (Reverse direction): Alternate Q partial at t4 > t3, then primary P completed at t5 > t4...
+      /Items/Resume alt partial (t4): ['Solaris_HD']; after primary completed (t5): []
+
+==============================================================================
+Control A (single-version movie clears)      : PASS
+Control B (single vs batch DTO parity)       : PASS
+Fixed     (alt completion clears + restart)  : PASS
+Boundary 1 (rewatch primary at t3 > t2)      : PASS
+Boundary 2 (reverse: alt t4 -> primary t5)   : PASS
+OVERALL VERDICT                              : VERIFIED FIXED
+==============================================================================
+
