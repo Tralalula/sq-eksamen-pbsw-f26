@@ -52,6 +52,7 @@ namespace Jellyfin.Server.Implementations.Users
         private readonly IServerConfigurationManager _serverConfigurationManager;
 
         private readonly LockHelper _userLock = new();
+        private readonly SemaphoreSlim _createUserLock = new(1, 1);
 
         /// <summary>
         /// Initializes a new instance of the <see cref="UserManager"/> class.
@@ -341,25 +342,33 @@ namespace Jellyfin.Server.Implementations.Users
             ThrowIfInvalidUsername(name);
 
             User newUser;
-            var dbContext = await _dbProvider.CreateDbContextAsync().ConfigureAwait(false);
-            await using (dbContext.ConfigureAwait(false))
+            await _createUserLock.WaitAsync().ConfigureAwait(false);
+            try
             {
-#pragma warning disable CA1862 // Use the 'StringComparison' method overloads to perform case-insensitive string comparisons
-                if (await dbContext.Users
-                        .AnyAsync(u => u.NormalizedUsername == name.ToUpperInvariant())
-                        .ConfigureAwait(false))
+                var dbContext = await _dbProvider.CreateDbContextAsync().ConfigureAwait(false);
+                await using (dbContext.ConfigureAwait(false))
                 {
-                    throw new ArgumentException(string.Format(
-                        CultureInfo.InvariantCulture,
-                        "A user with the name '{0}' already exists.",
-                        name));
-                }
+#pragma warning disable CA1862 // Use the 'StringComparison' method overloads to perform case-insensitive string comparisons
+                    if (await dbContext.Users
+                            .AnyAsync(u => u.NormalizedUsername == name.ToUpperInvariant())
+                            .ConfigureAwait(false))
+                    {
+                        throw new ArgumentException(string.Format(
+                            CultureInfo.InvariantCulture,
+                            "A user with the name '{0}' already exists.",
+                            name));
+                    }
 #pragma warning restore CA1862 // Use the 'StringComparison' method overloads to perform case-insensitive string comparisons
 
-                newUser = await CreateUserInternalAsync(name, dbContext).ConfigureAwait(false);
+                    newUser = await CreateUserInternalAsync(name, dbContext).ConfigureAwait(false);
 
-                dbContext.Users.Add(newUser);
-                await dbContext.SaveChangesAsync().ConfigureAwait(false);
+                    dbContext.Users.Add(newUser);
+                    await dbContext.SaveChangesAsync().ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                _createUserLock.Release();
             }
 
             await _eventManager.PublishAsync(new UserCreatedEventArgs(newUser)).ConfigureAwait(false);
@@ -745,29 +754,37 @@ namespace Jellyfin.Server.Implementations.Users
         public async Task InitializeAsync()
         {
             // TODO: Refactor the startup wizard so that it doesn't require a user to already exist.
-            var dbContext = await _dbProvider.CreateDbContextAsync().ConfigureAwait(false);
-            await using (dbContext.ConfigureAwait(false))
+            await _createUserLock.WaitAsync().ConfigureAwait(false);
+            try
             {
-                if (await dbContext.Users.AnyAsync().ConfigureAwait(false))
+                var dbContext = await _dbProvider.CreateDbContextAsync().ConfigureAwait(false);
+                await using (dbContext.ConfigureAwait(false))
                 {
-                    return;
+                    if (await dbContext.Users.AnyAsync().ConfigureAwait(false))
+                    {
+                        return;
+                    }
+
+                    var defaultName = Environment.UserName;
+                    if (string.IsNullOrWhiteSpace(defaultName) || !ValidUsernameRegex().IsMatch(defaultName))
+                    {
+                        defaultName = "MyJellyfinUser";
+                    }
+
+                    _logger.LogWarning("No users, creating one with username {UserName}", defaultName);
+
+                    var newUser = await CreateUserInternalAsync(defaultName, dbContext).ConfigureAwait(false);
+                    newUser.SetPermission(PermissionKind.IsAdministrator, true);
+                    newUser.SetPermission(PermissionKind.EnableContentDeletion, true);
+                    newUser.SetPermission(PermissionKind.EnableRemoteControlOfOtherUsers, true);
+
+                    dbContext.Users.Add(newUser);
+                    await dbContext.SaveChangesAsync().ConfigureAwait(false);
                 }
-
-                var defaultName = Environment.UserName;
-                if (string.IsNullOrWhiteSpace(defaultName) || !ValidUsernameRegex().IsMatch(defaultName))
-                {
-                    defaultName = "MyJellyfinUser";
-                }
-
-                _logger.LogWarning("No users, creating one with username {UserName}", defaultName);
-
-                var newUser = await CreateUserInternalAsync(defaultName, dbContext).ConfigureAwait(false);
-                newUser.SetPermission(PermissionKind.IsAdministrator, true);
-                newUser.SetPermission(PermissionKind.EnableContentDeletion, true);
-                newUser.SetPermission(PermissionKind.EnableRemoteControlOfOtherUsers, true);
-
-                dbContext.Users.Add(newUser);
-                await dbContext.SaveChangesAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                _createUserLock.Release();
             }
         }
 
@@ -1112,6 +1129,7 @@ namespace Jellyfin.Server.Implementations.Users
             if (disposing)
             {
                 _userLock.Dispose();
+                _createUserLock.Dispose();
             }
         }
 

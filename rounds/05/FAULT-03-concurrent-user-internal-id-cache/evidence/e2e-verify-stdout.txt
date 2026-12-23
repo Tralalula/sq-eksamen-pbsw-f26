@@ -1,0 +1,20 @@
+
+=== Round 5 E2E Verification: FAULT-03 (PROP-17) on jellyfin-sq-patched:FAULT-03 ===
+
+[1/4] Control: Sequential user creation (4 users) produces distinct InternalIds & isolated UserData...
+      Control sequential: duplicate_groups=0, seq_u_1={'status': 200, 'Played': False, 'IsFavorite': False, 'PlaybackPositionTicks': 0, 'PlayedPercentage': None} -> PASS
+[2/4] Trigger: 12 concurrent POST /Users/New under --cpus=0.12 (exact Round 4 trigger)...
+      Concurrent 12x trigger: statuses=[200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200], collisions=0, distinct_ids=13/13, warm_b={'status': 200, 'Played': False, 'IsFavorite': False, 'PlaybackPositionTicks': 0, 'PlayedPercentage': None}, cold_a_then_b={'status': 200, 'Played': False, 'IsFavorite': False, 'PlaybackPositionTicks': 0, 'PlayedPercentage': None} -> PASS
+[3/4] Boundary 1: Pre-existing SQLite duplicate InternalId rows stay isolated via GUID-keyed batch cache...
+      Boundary 1 (forced duplicate InternalId=999): a_batch={'status': 200, 'Played': True, 'IsFavorite': True, 'PlaybackPositionTicks': 123456789, 'PlayedPercentage': 123.45678899999999}, b_batch={'status': 200, 'Played': False, 'IsFavorite': False, 'PlaybackPositionTicks': 0, 'PlayedPercentage': None} -> PASS
+[4/4] Boundary 2: 6 concurrent POST /Users/New with identical username -> 1x200, 5x400, 0x500...
+      Boundary 2 (same-name race): statuses=[200, 400, 400, 400, 400, 400], db_users=[{'Username': 'repro_admin', 'InternalId': 1}, {'Username': 'dup_race_user', 'InternalId': 2}] -> PASS
+
+==============================================================================
+Control   (sequential 4 users)              : PASS
+Trigger   (12x concurrent --cpus=0.12) FIXED: PASS
+Boundary 1 (legacy duplicate InternalId)    : PASS
+Boundary 2 (6x concurrent duplicate name)   : PASS
+OVERALL VERDICT                             : VERIFIED FIXED
+==============================================================================
+

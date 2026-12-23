@@ -1,0 +1,88 @@
+  Jellyfin.Extensions -> /tmp/jf-artifacts/bin/Jellyfin.Extensions/release/Jellyfin.Extensions.dll
+  Jellyfin.Database.Implementations -> /tmp/jf-artifacts/bin/Jellyfin.Database.Implementations/release/Jellyfin.Database.Implementations.dll
+  Jellyfin.MediaEncoding.Keyframes -> /tmp/jf-artifacts/bin/Jellyfin.MediaEncoding.Keyframes/release/Jellyfin.MediaEncoding.Keyframes.dll
+  Jellyfin.Data -> /tmp/jf-artifacts/bin/Jellyfin.Data/release/Jellyfin.Data.dll
+  MediaBrowser.Model -> /tmp/jf-artifacts/bin/MediaBrowser.Model/release/MediaBrowser.Model.dll
+  MediaBrowser.Common -> /tmp/jf-artifacts/bin/MediaBrowser.Common/release/MediaBrowser.Common.dll
+  Emby.Naming -> /tmp/jf-artifacts/bin/Emby.Naming/release/Emby.Naming.dll
+  Jellyfin.Database.Providers.Sqlite -> /tmp/jf-artifacts/bin/Jellyfin.Database.Providers.Sqlite/release/Jellyfin.Database.Providers.Sqlite.dll
+  MediaBrowser.Controller -> /tmp/jf-artifacts/bin/MediaBrowser.Controller/release/MediaBrowser.Controller.dll
+  MediaBrowser.LocalMetadata -> /tmp/jf-artifacts/bin/MediaBrowser.LocalMetadata/release/MediaBrowser.LocalMetadata.dll
+  Jellyfin.Drawing -> /tmp/jf-artifacts/bin/Jellyfin.Drawing/release/Jellyfin.Drawing.dll
+  Emby.Photos -> /tmp/jf-artifacts/bin/Emby.Photos/release/Emby.Photos.dll
+  MediaBrowser.MediaEncoding -> /tmp/jf-artifacts/bin/MediaBrowser.MediaEncoding/release/MediaBrowser.MediaEncoding.dll
+  Jellyfin.LiveTv -> /tmp/jf-artifacts/bin/Jellyfin.LiveTv/release/Jellyfin.LiveTv.dll
+  Jellyfin.Networking -> /tmp/jf-artifacts/bin/Jellyfin.Networking/release/Jellyfin.Networking.dll
+  Jellyfin.Drawing.Skia -> /tmp/jf-artifacts/bin/Jellyfin.Drawing.Skia/release/Jellyfin.Drawing.Skia.dll
+  MediaBrowser.Providers -> /tmp/jf-artifacts/bin/MediaBrowser.Providers/release/MediaBrowser.Providers.dll
+  MediaBrowser.XbmcMetadata -> /tmp/jf-artifacts/bin/MediaBrowser.XbmcMetadata/release/MediaBrowser.XbmcMetadata.dll
+  Jellyfin.MediaEncoding.Hls -> /tmp/jf-artifacts/bin/Jellyfin.MediaEncoding.Hls/release/Jellyfin.MediaEncoding.Hls.dll
+  Jellyfin.Api -> /tmp/jf-artifacts/bin/Jellyfin.Api/release/Jellyfin.Api.dll
+  Jellyfin.Server.Implementations -> /tmp/jf-artifacts/bin/Jellyfin.Server.Implementations/release/Jellyfin.Server.Implementations.dll
+  Emby.Server.Implementations -> /tmp/jf-artifacts/bin/Emby.Server.Implementations/release/Emby.Server.Implementations.dll
+  Jellyfin.Server -> /tmp/jf-artifacts/bin/Jellyfin.Server/release/jellyfin.dll
+  Jellyfin.Server.Integration.Tests -> /tmp/jf-artifacts/bin/Jellyfin.Server.Integration.Tests/release/Jellyfin.Server.Integration.Tests.dll
+  Jellyfin.Server.Implementations.Tests -> /tmp/jf-artifacts/bin/Jellyfin.Server.Implementations.Tests/release/Jellyfin.Server.Implementations.Tests.dll
+Test run for /tmp/jf-artifacts/bin/Jellyfin.Server.Implementations.Tests/release/Jellyfin.Server.Implementations.Tests.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.1 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+/tmp/jf-artifacts/bin/Jellyfin.Server.Implementations.Tests/release/Jellyfin.Server.Implementations.Tests.dll
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 10.0.2)
+[xUnit.net 00:00:00.20]   Discovering: Jellyfin.Server.Implementations.Tests
+[xUnit.net 00:00:00.78]   Discovered:  Jellyfin.Server.Implementations.Tests
+[xUnit.net 00:00:00.94]   Starting:    Jellyfin.Server.Implementations.Tests
+[xUnit.net 00:00:03.03]     Jellyfin.Server.Implementations.Tests.Users.UserManagerCreateUserTests.CreateUserAsync_WhenInvokedConcurrently_AssignsUniqueInternalIds [FAIL]
+[xUnit.net 00:00:03.03]       Assert.NotEqual() Failure: Values are equal
+[xUnit.net 00:00:03.03]       Expected: Not 2
+[xUnit.net 00:00:03.03]       Actual:       2
+[xUnit.net 00:00:03.03]       Stack Trace:
+[xUnit.net 00:00:03.03]         /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/Users/UserManagerCreateUserTests.cs(127,0): at Jellyfin.Server.Implementations.Tests.Users.UserManagerCreateUserTests.CreateUserAsync_WhenInvokedConcurrently_AssignsUniqueInternalIds()
+[xUnit.net 00:00:03.03]         --- End of stack trace from previous location ---
+  Failed Jellyfin.Server.Implementations.Tests.Users.UserManagerCreateUserTests.CreateUserAsync_WhenInvokedConcurrently_AssignsUniqueInternalIds [1 s]
+  Error Message:
+   Assert.NotEqual() Failure: Values are equal
+Expected: Not 2
+Actual:       2
+  Stack Trace:
+     at Jellyfin.Server.Implementations.Tests.Users.UserManagerCreateUserTests.CreateUserAsync_WhenInvokedConcurrently_AssignsUniqueInternalIds() in /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/Users/UserManagerCreateUserTests.cs:line 127
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:03.77]     Jellyfin.Server.Implementations.Tests.Users.UserManagerCreateUserTests.CreateUserAsync_ConcurrentBatch_AssignsStrictlyDistinctInternalIds [FAIL]
+[xUnit.net 00:00:03.77]       Assert.Equal() Failure: Values differ
+[xUnit.net 00:00:03.77]       Expected: 8
+[xUnit.net 00:00:03.77]       Actual:   2
+[xUnit.net 00:00:03.77]       Stack Trace:
+[xUnit.net 00:00:03.77]         /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/Users/UserManagerCreateUserTests.cs(148,0): at Jellyfin.Server.Implementations.Tests.Users.UserManagerCreateUserTests.CreateUserAsync_ConcurrentBatch_AssignsStrictlyDistinctInternalIds()
+[xUnit.net 00:00:03.77]         --- End of stack trace from previous location ---
+[xUnit.net 00:00:04.25]     Jellyfin.Server.Implementations.Tests.Library.UserDataManagerTests.GetUserDataBatch_WhenUsersShareInternalId_IsolatesBatchCacheByUserId [FAIL]
+[xUnit.net 00:00:04.25]       Assert.False() Failure
+[xUnit.net 00:00:04.25]       Expected: False
+[xUnit.net 00:00:04.25]       Actual:   True
+[xUnit.net 00:00:04.25]       Stack Trace:
+[xUnit.net 00:00:04.25]         /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/Library/UserDataManagerTests.cs(294,0): at Jellyfin.Server.Implementations.Tests.Library.UserDataManagerTests.GetUserDataBatch_WhenUsersShareInternalId_IsolatesBatchCacheByUserId()
+[xUnit.net 00:00:04.25]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+[xUnit.net 00:00:04.25]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:04.25]   Finished:    Jellyfin.Server.Implementations.Tests (ID = '4ba1102e05990a94d6fc10ba19989ecd28e032e03ac21c4f636d08714800aab9')
+  Failed Jellyfin.Server.Implementations.Tests.Users.UserManagerCreateUserTests.CreateUserAsync_ConcurrentBatch_AssignsStrictlyDistinctInternalIds [718 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 8
+Actual:   2
+  Stack Trace:
+     at Jellyfin.Server.Implementations.Tests.Users.UserManagerCreateUserTests.CreateUserAsync_ConcurrentBatch_AssignsStrictlyDistinctInternalIds() in /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/Users/UserManagerCreateUserTests.cs:line 148
+--- End of stack trace from previous location ---
+  Failed Jellyfin.Server.Implementations.Tests.Library.UserDataManagerTests.GetUserDataBatch_WhenUsersShareInternalId_IsolatesBatchCacheByUserId [451 ms]
+  Error Message:
+   Assert.False() Failure
+Expected: False
+Actual:   True
+  Stack Trace:
+     at Jellyfin.Server.Implementations.Tests.Library.UserDataManagerTests.GetUserDataBatch_WhenUsersShareInternalId_IsolatesBatchCacheByUserId() in /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/Library/UserDataManagerTests.cs:line 294
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+
+Test Run Failed.
+Total tests: 3
+     Failed: 3
+ Total time: 4.6830 Seconds

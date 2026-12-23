@@ -1,0 +1,117 @@
+{
+  "fault_id": "FAULT-03",
+  "property_id": "PROP-17",
+  "patched_image": "jellyfin-sq-patched:FAULT-03",
+  "elapsed_s": 342.89,
+  "control_sequential": {
+    "duplicate_groups": 0,
+    "seq_u_1_batch_read": {
+      "status": 200,
+      "Played": false,
+      "IsFavorite": false,
+      "PlaybackPositionTicks": 0,
+      "PlayedPercentage": null
+    },
+    "passed": true
+  },
+  "trigger_concurrent_12": {
+    "concurrency": 12,
+    "http_statuses": [
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200
+    ],
+    "sqlite_collisions": [],
+    "distinct_internal_ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13
+    ],
+    "warm_b_batch": {
+      "status": 200,
+      "Played": false,
+      "IsFavorite": false,
+      "PlaybackPositionTicks": 0,
+      "PlayedPercentage": null
+    },
+    "warm_b_single": {
+      "status": 200,
+      "Played": false,
+      "IsFavorite": false,
+      "PlaybackPositionTicks": 0
+    },
+    "cold_restart_a_first_then_b": {
+      "status": 200,
+      "Played": false,
+      "IsFavorite": false,
+      "PlaybackPositionTicks": 0,
+      "PlayedPercentage": null
+    },
+    "fixed": true
+  },
+  "boundary_1_legacy_colliding_db": {
+    "forced_duplicate_rows": [
+      {
+        "InternalId": 999,
+        "cnt": 2,
+        "names": "legacy_a,legacy_b"
+      }
+    ],
+    "legacy_a_batch": {
+      "status": 200,
+      "Played": true,
+      "IsFavorite": true,
+      "PlaybackPositionTicks": 123456789,
+      "PlayedPercentage": 123.45678899999999
+    },
+    "legacy_b_batch": {
+      "status": 200,
+      "Played": false,
+      "IsFavorite": false,
+      "PlaybackPositionTicks": 0,
+      "PlayedPercentage": null
+    },
+    "passed": true
+  },
+  "boundary_2_concurrent_duplicate_username": {
+    "http_statuses": [
+      400,
+      400,
+      400,
+      200,
+      400,
+      400
+    ],
+    "db_users": [
+      {
+        "Username": "repro_admin",
+        "InternalId": 1
+      },
+      {
+        "Username": "dup_race_user",
+        "InternalId": 2
+      }
+    ],
+    "passed": true
+  },
+  "all_verified": true
+}

@@ -253,4 +253,46 @@ public sealed class UserDataManagerTests : IDisposable
         var item = CreateAudioBook();
         Assert.Throws<ArgumentNullException>(() => _userDataManager.GetUserData(null!, item));
     }
+
+    [Fact]
+    public void GetUserDataBatch_WhenUsersShareInternalId_IsolatesBatchCacheByUserId()
+    {
+        var item = CreateAudioBook();
+        var userA = new User("user_a", "auth-provider", "reset-provider")
+        {
+            Id = Guid.NewGuid(),
+            InternalId = 42
+        };
+        var userB = new User("user_b", "auth-provider", "reset-provider")
+        {
+            Id = Guid.NewGuid(),
+            InternalId = 42
+        };
+
+        using (var ctx = CreateDbContext())
+        {
+            ctx.Users.AddRange(userA, userB);
+            ctx.BaseItems.Add(new BaseItemEntity { Id = item.Id, Type = typeof(AudioBook).FullName! });
+            ctx.SaveChanges();
+        }
+
+        _userDataManager.SaveUserData(
+            userA,
+            item,
+            new UserItemData
+            {
+                Key = item.GetUserDataKeys()[0],
+                Played = true,
+                IsFavorite = true,
+                PlaybackPositionTicks = 123456789
+            },
+            UserDataSaveReason.UpdateUserRating,
+            CancellationToken.None);
+
+        var batchB = _userDataManager.GetUserDataBatch([item], userB);
+
+        Assert.False(batchB[item.Id].Played);
+        Assert.False(batchB[item.Id].IsFavorite);
+        Assert.Equal(0, batchB[item.Id].PlaybackPositionTicks);
+    }
 }
