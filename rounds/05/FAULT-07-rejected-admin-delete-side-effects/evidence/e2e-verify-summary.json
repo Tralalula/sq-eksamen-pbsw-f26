@@ -1,0 +1,62 @@
+{
+  "fault_id": "FAULT-07",
+  "property_id": "PROP-03",
+  "patched_image": "jellyfin-sq-patched:FAULT-07",
+  "elapsed_s": 85.4,
+  "stratum_1_user_count_1_http_500": {
+    "delete_status": 500,
+    "old_token_me_status": 200,
+    "relogin_ok": true,
+    "playlist_in_db_before": true,
+    "playlist_in_db_after": true,
+    "playlist_api_after_relogin": 200,
+    "confirmed": false,
+    "fixed": true
+  },
+  "control_two_admins": {
+    "delete_status": 204,
+    "admin1_me_status": 200,
+    "deleted_user_get_status": 404,
+    "passed": true
+  },
+  "stratum_2_admin_1_users_2_http_400": {
+    "delete_status": 400,
+    "old_token_me_status": 200,
+    "remaining_users": [
+      "admin",
+      "viewer"
+    ],
+    "playlist_in_db_before": true,
+    "playlist_in_db_after": true,
+    "playlist_api_after_relogin": 200,
+    "ui_evidence": null,
+    "confirmed": false,
+    "fixed": true
+  },
+  "boundary_1_expendable_cleanup": {
+    "delete_status": 204,
+    "admin1_me_status": 200,
+    "admin2_old_token_me_status": 401,
+    "admin2_get_status": 404,
+    "admin1_playlist_db_before": true,
+    "admin1_playlist_db_after": true,
+    "admin1_playlist_api_after": 200,
+    "admin2_playlist_db_before": true,
+    "admin2_playlist_db_after": false,
+    "passed": true
+  },
+  "boundary_2_repeated_rejected_shared_and_private": {
+    "delete1_status": 400,
+    "delete2_status": 400,
+    "old_token_me_after_delete1": 200,
+    "old_token_me_after_delete2": 200,
+    "private_playlist_in_db": true,
+    "private_playlist_api": 200,
+    "shared_playlist_in_db": true,
+    "shared_playlist_api": 200,
+    "shared_users_status": 200,
+    "viewer_still_in_shares": true,
+    "passed": true
+  },
+  "all_verified": true
+}

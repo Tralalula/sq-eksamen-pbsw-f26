@@ -160,9 +160,9 @@ public class UserController : BaseJellyfinApiController
             return NotFound();
         }
 
+        await _userManager.DeleteUserAsync(userId).ConfigureAwait(false);
         await _sessionManager.RevokeUserTokens(user.Id, null).ConfigureAwait(false);
         await _playlistManager.RemovePlaylistsAsync(userId).ConfigureAwait(false);
-        await _userManager.DeleteUserAsync(userId).ConfigureAwait(false);
         return NoContent();
     }
 

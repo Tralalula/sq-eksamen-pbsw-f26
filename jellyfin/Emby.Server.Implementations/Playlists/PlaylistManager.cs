@@ -171,14 +171,15 @@ namespace Emby.Server.Implementations.Playlists
 
         private List<Playlist> GetUserPlaylists(Guid userId)
         {
-            var user = _userManager.GetUserById(userId);
-            var playlistsFolder = GetPlaylistsFolder(userId);
-            if (playlistsFolder is null)
+            return _libraryManager.GetItemList(new InternalItemsQuery
             {
-                return [];
-            }
-
-            return playlistsFolder.GetChildren(user, true).OfType<Playlist>().ToList();
+                IncludeItemTypes = [BaseItemKind.Playlist],
+                Recursive = true,
+                DtoOptions = new DtoOptions(false)
+            })
+            .OfType<Playlist>()
+            .Where(p => p.OwnerUserId.Equals(userId))
+            .ToList();
         }
 
         private static string GetTargetPath(string path)

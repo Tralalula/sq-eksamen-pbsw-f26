@@ -1,0 +1,112 @@
+  Jellyfin.MediaEncoding.Keyframes -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/src/Jellyfin.MediaEncoding.Keyframes/bin/Release/net10.0/Jellyfin.MediaEncoding.Keyframes.dll
+  Jellyfin.Database.Implementations -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/src/Jellyfin.Database/Jellyfin.Database.Implementations/bin/Release/net10.0/Jellyfin.Database.Implementations.dll
+  Jellyfin.Extensions -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/src/Jellyfin.Extensions/bin/Release/net10.0/Jellyfin.Extensions.dll
+  Jellyfin.Data -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/Jellyfin.Data/bin/Release/net10.0/Jellyfin.Data.dll
+  MediaBrowser.Model -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/MediaBrowser.Model/bin/Release/net10.0/MediaBrowser.Model.dll
+  MediaBrowser.Common -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/MediaBrowser.Common/bin/Release/net10.0/MediaBrowser.Common.dll
+  Jellyfin.Database.Providers.Sqlite -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/bin/Release/net10.0/Jellyfin.Database.Providers.Sqlite.dll
+  Emby.Naming -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/Emby.Naming/bin/Release/net10.0/Emby.Naming.dll
+  MediaBrowser.Controller -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/MediaBrowser.Controller/bin/Release/net10.0/MediaBrowser.Controller.dll
+  Jellyfin.MediaEncoding.Hls -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/src/Jellyfin.MediaEncoding.Hls/bin/Release/net10.0/Jellyfin.MediaEncoding.Hls.dll
+  Jellyfin.Server.Implementations -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/Jellyfin.Server.Implementations/bin/Release/net10.0/Jellyfin.Server.Implementations.dll
+  Jellyfin.Networking -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/src/Jellyfin.Networking/bin/Release/net10.0/Jellyfin.Networking.dll
+  MediaBrowser.MediaEncoding -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/MediaBrowser.MediaEncoding/bin/Release/net10.0/MediaBrowser.MediaEncoding.dll
+  Jellyfin.Api -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/Jellyfin.Api/bin/Release/net10.0/Jellyfin.Api.dll
+  Jellyfin.Api.Tests -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Api.Tests/bin/Release/net10.0/Jellyfin.Api.Tests.dll
+Test run for /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Api.Tests/bin/Release/net10.0/Jellyfin.Api.Tests.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.1 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+/media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Api.Tests/bin/Release/net10.0/Jellyfin.Api.Tests.dll
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 10.0.2)
+[xUnit.net 00:00:00.18]   Discovering: Jellyfin.Api.Tests
+[xUnit.net 00:00:00.45]   Discovered:  Jellyfin.Api.Tests
+[xUnit.net 00:00:00.63]   Starting:    Jellyfin.Api.Tests
+[xUnit.net 00:00:00.86]     Jellyfin.Api.Tests.Controllers.UserControllerTests.DeleteUser_WhenLastUserRejected_DoesNotRevokeTokensOrRemovePlaylists [FAIL]
+[xUnit.net 00:00:00.86]       Moq.MockException : 
+[xUnit.net 00:00:00.86]       Expected invocation on the mock should never have been performed, but was 1 times: m => m.RevokeUserTokens(It.IsAny<Guid>(), It.IsAny<string>())
+[xUnit.net 00:00:00.86]       
+[xUnit.net 00:00:00.86]       Performed invocations:
+[xUnit.net 00:00:00.86]       
+[xUnit.net 00:00:00.86]          Mock<ISessionManager:1> (m):
+[xUnit.net 00:00:00.86]       
+[xUnit.net 00:00:00.86]             ISessionManager.RevokeUserTokens(8c39f092-4329-4594-b500-24ee50326d63, null)
+[xUnit.net 00:00:00.86]       
+[xUnit.net 00:00:00.86]       Stack Trace:
+[xUnit.net 00:00:00.86]         C:\projects\moq4\src\Moq\Mock.cs(330,0): at Moq.Mock.Verify(Mock mock, LambdaExpression expression, Times times, String failMessage)
+[xUnit.net 00:00:00.86]         C:\projects\moq4\src\Moq\Mock`1.cs(840,0): at Moq.Mock`1.Verify[TResult](Expression`1 expression, Func`1 times)
+[xUnit.net 00:00:00.86]         /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Api.Tests/Controllers/UserControllerTests.cs(123,0): at Jellyfin.Api.Tests.Controllers.UserControllerTests.DeleteUser_WhenLastUserRejected_DoesNotRevokeTokensOrRemovePlaylists()
+[xUnit.net 00:00:00.86]         --- End of stack trace from previous location ---
+[xUnit.net 00:00:00.88]     Jellyfin.Api.Tests.Controllers.UserControllerTests.DeleteUser_WhenAllowed_DeletesUserBeforeRevokingTokensAndRemovingPlaylists [FAIL]
+[xUnit.net 00:00:00.88]       Assert.Equal() Failure: Collections differ at index 0
+[xUnit.net 00:00:00.88]                  ↓ (pos 0)
+[xUnit.net 00:00:00.88]       Expected: "DeleteUserAsync"
+[xUnit.net 00:00:00.88]       Actual:   "RevokeUserTokens"
+[xUnit.net 00:00:00.88]                  ↑ (pos 0)
+[xUnit.net 00:00:00.88]       Stack Trace:
+[xUnit.net 00:00:00.88]         /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Api.Tests/Controllers/UserControllerTests.cs(165,0): at Jellyfin.Api.Tests.Controllers.UserControllerTests.DeleteUser_WhenAllowed_DeletesUserBeforeRevokingTokensAndRemovingPlaylists()
+[xUnit.net 00:00:00.88]         --- End of stack trace from previous location ---
+[xUnit.net 00:00:00.89]     Jellyfin.Api.Tests.Controllers.UserControllerTests.DeleteUser_WhenLastAdminRejected_DoesNotRevokeTokensOrRemovePlaylists [FAIL]
+[xUnit.net 00:00:00.89]       Moq.MockException : 
+[xUnit.net 00:00:00.89]       Expected invocation on the mock should never have been performed, but was 1 times: m => m.RevokeUserTokens(It.IsAny<Guid>(), It.IsAny<string>())
+[xUnit.net 00:00:00.89]       
+[xUnit.net 00:00:00.89]       Performed invocations:
+[xUnit.net 00:00:00.89]       
+[xUnit.net 00:00:00.89]          Mock<ISessionManager:3> (m):
+[xUnit.net 00:00:00.89]       
+[xUnit.net 00:00:00.89]             ISessionManager.RevokeUserTokens(a6ced433-cd28-4c5e-9b3e-6a27146fe94e, null)
+[xUnit.net 00:00:00.89]       
+[xUnit.net 00:00:00.89]       Stack Trace:
+[xUnit.net 00:00:00.89]         C:\projects\moq4\src\Moq\Mock.cs(330,0): at Moq.Mock.Verify(Mock mock, LambdaExpression expression, Times times, String failMessage)
+[xUnit.net 00:00:00.89]         C:\projects\moq4\src\Moq\Mock`1.cs(840,0): at Moq.Mock`1.Verify[TResult](Expression`1 expression, Func`1 times)
+[xUnit.net 00:00:00.89]         /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Api.Tests/Controllers/UserControllerTests.cs(138,0): at Jellyfin.Api.Tests.Controllers.UserControllerTests.DeleteUser_WhenLastAdminRejected_DoesNotRevokeTokensOrRemovePlaylists()
+[xUnit.net 00:00:00.89]         --- End of stack trace from previous location ---
+[xUnit.net 00:00:00.90]   Finished:    Jellyfin.Api.Tests (ID = '93fae91f6f54e9839a6e2f7a15c0bb30a69a8597bcc2d219320bd50c30d01297')
+  Failed Jellyfin.Api.Tests.Controllers.UserControllerTests.DeleteUser_WhenLastUserRejected_DoesNotRevokeTokensOrRemovePlaylists [146 ms]
+  Error Message:
+   Moq.MockException : 
+Expected invocation on the mock should never have been performed, but was 1 times: m => m.RevokeUserTokens(It.IsAny<Guid>(), It.IsAny<string>())
+
+Performed invocations:
+
+   Mock<ISessionManager:1> (m):
+
+      ISessionManager.RevokeUserTokens(8c39f092-4329-4594-b500-24ee50326d63, null)
+
+  Stack Trace:
+     at Moq.Mock.Verify(Mock mock, LambdaExpression expression, Times times, String failMessage) in C:\projects\moq4\src\Moq\Mock.cs:line 330
+   at Moq.Mock`1.Verify[TResult](Expression`1 expression, Func`1 times) in C:\projects\moq4\src\Moq\Mock`1.cs:line 840
+   at Jellyfin.Api.Tests.Controllers.UserControllerTests.DeleteUser_WhenLastUserRejected_DoesNotRevokeTokensOrRemovePlaylists() in /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Api.Tests/Controllers/UserControllerTests.cs:line 123
+--- End of stack trace from previous location ---
+  Failed Jellyfin.Api.Tests.Controllers.UserControllerTests.DeleteUser_WhenAllowed_DeletesUserBeforeRevokingTokensAndRemovingPlaylists [19 ms]
+  Error Message:
+   Assert.Equal() Failure: Collections differ at index 0
+           ↓ (pos 0)
+Expected: "DeleteUserAsync"
+Actual:   "RevokeUserTokens"
+           ↑ (pos 0)
+  Stack Trace:
+     at Jellyfin.Api.Tests.Controllers.UserControllerTests.DeleteUser_WhenAllowed_DeletesUserBeforeRevokingTokensAndRemovingPlaylists() in /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Api.Tests/Controllers/UserControllerTests.cs:line 165
+--- End of stack trace from previous location ---
+  Failed Jellyfin.Api.Tests.Controllers.UserControllerTests.DeleteUser_WhenLastAdminRejected_DoesNotRevokeTokensOrRemovePlaylists [3 ms]
+  Error Message:
+   Moq.MockException : 
+Expected invocation on the mock should never have been performed, but was 1 times: m => m.RevokeUserTokens(It.IsAny<Guid>(), It.IsAny<string>())
+
+Performed invocations:
+
+   Mock<ISessionManager:3> (m):
+
+      ISessionManager.RevokeUserTokens(a6ced433-cd28-4c5e-9b3e-6a27146fe94e, null)
+
+  Stack Trace:
+     at Moq.Mock.Verify(Mock mock, LambdaExpression expression, Times times, String failMessage) in C:\projects\moq4\src\Moq\Mock.cs:line 330
+   at Moq.Mock`1.Verify[TResult](Expression`1 expression, Func`1 times) in C:\projects\moq4\src\Moq\Mock`1.cs:line 840
+   at Jellyfin.Api.Tests.Controllers.UserControllerTests.DeleteUser_WhenLastAdminRejected_DoesNotRevokeTokensOrRemovePlaylists() in /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Api.Tests/Controllers/UserControllerTests.cs:line 138
+--- End of stack trace from previous location ---
+
+Test Run Failed.
+Total tests: 3
+     Failed: 3
+ Total time: 1.4252 Seconds

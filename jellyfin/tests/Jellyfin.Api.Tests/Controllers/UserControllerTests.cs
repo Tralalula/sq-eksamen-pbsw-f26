@@ -109,6 +109,62 @@ public class UserControllerTests
             v.ErrorMessage.Contains("required", StringComparison.CurrentCultureIgnoreCase));
     }
 
+    [Fact]
+    public async Task DeleteUser_WhenLastUserRejected_DoesNotRevokeTokensOrRemovePlaylists()
+    {
+        var user = new User("admin", "AuthProvider", "ResetProvider");
+        _mockUserManager.Setup(m => m.GetUserById(user.Id)).Returns(user);
+        _mockUserManager
+            .Setup(m => m.DeleteUserAsync(user.Id))
+            .ThrowsAsync(new InvalidOperationException("The user 'admin' cannot be deleted because there must be at least one user in the system."));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _subject.DeleteUser(user.Id));
+
+        _mockSessionManager.Verify(m => m.RevokeUserTokens(It.IsAny<Guid>(), It.IsAny<string?>()), Times.Never);
+        _mockPlaylistManager.Verify(m => m.RemovePlaylistsAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteUser_WhenLastAdminRejected_DoesNotRevokeTokensOrRemovePlaylists()
+    {
+        var user = new User("admin", "AuthProvider", "ResetProvider");
+        _mockUserManager.Setup(m => m.GetUserById(user.Id)).Returns(user);
+        _mockUserManager
+            .Setup(m => m.DeleteUserAsync(user.Id))
+            .ThrowsAsync(new ArgumentException("The user 'admin' cannot be deleted because there must be at least one admin user in the system.", "userId"));
+
+        await Assert.ThrowsAsync<ArgumentException>(() => _subject.DeleteUser(user.Id));
+
+        _mockSessionManager.Verify(m => m.RevokeUserTokens(It.IsAny<Guid>(), It.IsAny<string?>()), Times.Never);
+        _mockPlaylistManager.Verify(m => m.RemovePlaylistsAsync(It.IsAny<Guid>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteUser_WhenAllowed_DeletesUserBeforeRevokingTokensAndRemovingPlaylists()
+    {
+        var user = new User("expendable", "AuthProvider", "ResetProvider");
+        var callOrder = new List<string>();
+
+        _mockUserManager.Setup(m => m.GetUserById(user.Id)).Returns(user);
+        _mockUserManager
+            .Setup(m => m.DeleteUserAsync(user.Id))
+            .Callback(() => callOrder.Add("DeleteUserAsync"))
+            .Returns(Task.CompletedTask);
+        _mockSessionManager
+            .Setup(m => m.RevokeUserTokens(user.Id, null!))
+            .Callback(() => callOrder.Add("RevokeUserTokens"))
+            .Returns(Task.CompletedTask);
+        _mockPlaylistManager
+            .Setup(m => m.RemovePlaylistsAsync(user.Id))
+            .Callback(() => callOrder.Add("RemovePlaylistsAsync"))
+            .Returns(Task.CompletedTask);
+
+        var result = await _subject.DeleteUser(user.Id);
+
+        Assert.IsType<NoContentResult>(result);
+        Assert.Equal(["DeleteUserAsync", "RevokeUserTokens", "RemovePlaylistsAsync"], callOrder);
+    }
+
     private List<ValidationResult> Validate(object model)
     {
         var result = new List<ValidationResult>();

@@ -1,0 +1,64 @@
+  Jellyfin.Database.Implementations -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/src/Jellyfin.Database/Jellyfin.Database.Implementations/bin/Release/net10.0/Jellyfin.Database.Implementations.dll
+  Jellyfin.Extensions -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/src/Jellyfin.Extensions/bin/Release/net10.0/Jellyfin.Extensions.dll
+  Jellyfin.MediaEncoding.Keyframes -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/src/Jellyfin.MediaEncoding.Keyframes/bin/Release/net10.0/Jellyfin.MediaEncoding.Keyframes.dll
+  Jellyfin.Data -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/Jellyfin.Data/bin/Release/net10.0/Jellyfin.Data.dll
+  MediaBrowser.Model -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/MediaBrowser.Model/bin/Release/net10.0/MediaBrowser.Model.dll
+  MediaBrowser.Common -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/MediaBrowser.Common/bin/Release/net10.0/MediaBrowser.Common.dll
+  Jellyfin.Database.Providers.Sqlite -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/bin/Release/net10.0/Jellyfin.Database.Providers.Sqlite.dll
+  Emby.Naming -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/Emby.Naming/bin/Release/net10.0/Emby.Naming.dll
+  MediaBrowser.Controller -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/MediaBrowser.Controller/bin/Release/net10.0/MediaBrowser.Controller.dll
+  MediaBrowser.Providers -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/MediaBrowser.Providers/bin/Release/net10.0/MediaBrowser.Providers.dll
+  Jellyfin.Drawing.Skia -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/src/Jellyfin.Drawing.Skia/bin/Release/net10.0/Jellyfin.Drawing.Skia.dll
+  MediaBrowser.MediaEncoding -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/MediaBrowser.MediaEncoding/bin/Release/net10.0/MediaBrowser.MediaEncoding.dll
+  MediaBrowser.LocalMetadata -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/MediaBrowser.LocalMetadata/bin/Release/net10.0/MediaBrowser.LocalMetadata.dll
+  Jellyfin.Networking -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/src/Jellyfin.Networking/bin/Release/net10.0/Jellyfin.Networking.dll
+  Jellyfin.Server.Implementations -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/Jellyfin.Server.Implementations/bin/Release/net10.0/Jellyfin.Server.Implementations.dll
+  Jellyfin.Drawing -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/src/Jellyfin.Drawing/bin/Release/net10.0/Jellyfin.Drawing.dll
+  MediaBrowser.XbmcMetadata -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/MediaBrowser.XbmcMetadata/bin/Release/net10.0/MediaBrowser.XbmcMetadata.dll
+  Emby.Photos -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/Emby.Photos/bin/Release/net10.0/Emby.Photos.dll
+  Jellyfin.MediaEncoding.Hls -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/src/Jellyfin.MediaEncoding.Hls/bin/Release/net10.0/Jellyfin.MediaEncoding.Hls.dll
+  Jellyfin.LiveTv -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/src/Jellyfin.LiveTv/bin/Release/net10.0/Jellyfin.LiveTv.dll
+  Jellyfin.Api -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/Jellyfin.Api/bin/Release/net10.0/Jellyfin.Api.dll
+  Emby.Server.Implementations -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/Emby.Server.Implementations/bin/Release/net10.0/Emby.Server.Implementations.dll
+  Jellyfin.Server -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/Jellyfin.Server/bin/Release/net10.0/jellyfin.dll
+  Jellyfin.Server.Integration.Tests -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Integration.Tests/bin/Release/net10.0/Jellyfin.Server.Integration.Tests.dll
+  Jellyfin.Server.Implementations.Tests -> /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/bin/Release/net10.0/Jellyfin.Server.Implementations.Tests.dll
+Test run for /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/bin/Release/net10.0/Jellyfin.Server.Implementations.Tests.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.1 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+/media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/bin/Release/net10.0/Jellyfin.Server.Implementations.Tests.dll
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 10.0.2)
+[xUnit.net 00:00:00.26]   Discovering: Jellyfin.Server.Implementations.Tests
+[xUnit.net 00:00:01.07]   Discovered:  Jellyfin.Server.Implementations.Tests
+[xUnit.net 00:00:01.27]   Starting:    Jellyfin.Server.Implementations.Tests
+[xUnit.net 00:00:01.53]     Jellyfin.Server.Implementations.Tests.Playlists.PlaylistManagerTests.RemovePlaylistsAsync_WhenOwnerAlreadyDeleted_RemovesOnlyOwnedPrivatePlaylists [FAIL]
+[xUnit.net 00:00:01.53]       System.ArgumentNullException : Value cannot be null. (Parameter 'user')
+[xUnit.net 00:00:01.53]       Stack Trace:
+[xUnit.net 00:00:01.53]            at System.ArgumentNullException.Throw(String paramName)
+[xUnit.net 00:00:01.53]            at System.ArgumentNullException.ThrowIfNull(Object argument, String paramName)
+[xUnit.net 00:00:01.53]         /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/MediaBrowser.Controller/Entities/Folder.cs(1513,0): at MediaBrowser.Controller.Entities.Folder.GetChildren(User user, Boolean includeLinkedChildren, Int32& totalItemCount, InternalItemsQuery query)
+[xUnit.net 00:00:01.53]         /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/MediaBrowser.Controller/Entities/Folder.cs(1532,0): at MediaBrowser.Controller.Entities.Folder.GetChildren(User user, Boolean includeLinkedChildren, InternalItemsQuery query)
+[xUnit.net 00:00:01.53]         /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/Emby.Server.Implementations/Playlists/PlaylistManager.cs(181,0): at Emby.Server.Implementations.Playlists.PlaylistManager.GetUserPlaylists(Guid userId)
+[xUnit.net 00:00:01.53]         /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/Emby.Server.Implementations/Playlists/PlaylistManager.cs(577,0): at Emby.Server.Implementations.Playlists.PlaylistManager.RemovePlaylistsAsync(Guid userId)
+[xUnit.net 00:00:01.53]         /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/Playlists/PlaylistManagerTests.cs(98,0): at Jellyfin.Server.Implementations.Tests.Playlists.PlaylistManagerTests.RemovePlaylistsAsync_WhenOwnerAlreadyDeleted_RemovesOnlyOwnedPrivatePlaylists()
+[xUnit.net 00:00:01.53]         --- End of stack trace from previous location ---
+[xUnit.net 00:00:01.56]   Finished:    Jellyfin.Server.Implementations.Tests (ID = '903077ecc4fe3a210a70d49d080a7bed36813c9847c13c8f34ccee101339aff2')
+  Failed Jellyfin.Server.Implementations.Tests.Playlists.PlaylistManagerTests.RemovePlaylistsAsync_WhenOwnerAlreadyDeleted_RemovesOnlyOwnedPrivatePlaylists [137 ms]
+  Error Message:
+   System.ArgumentNullException : Value cannot be null. (Parameter 'user')
+  Stack Trace:
+     at System.ArgumentNullException.Throw(String paramName)
+   at System.ArgumentNullException.ThrowIfNull(Object argument, String paramName)
+   at MediaBrowser.Controller.Entities.Folder.GetChildren(User user, Boolean includeLinkedChildren, Int32& totalItemCount, InternalItemsQuery query) in /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/MediaBrowser.Controller/Entities/Folder.cs:line 1513
+   at MediaBrowser.Controller.Entities.Folder.GetChildren(User user, Boolean includeLinkedChildren, InternalItemsQuery query) in /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/MediaBrowser.Controller/Entities/Folder.cs:line 1532
+   at Emby.Server.Implementations.Playlists.PlaylistManager.GetUserPlaylists(Guid userId) in /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/Emby.Server.Implementations/Playlists/PlaylistManager.cs:line 181
+   at Emby.Server.Implementations.Playlists.PlaylistManager.RemovePlaylistsAsync(Guid userId) in /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/Emby.Server.Implementations/Playlists/PlaylistManager.cs:line 577
+   at Jellyfin.Server.Implementations.Tests.Playlists.PlaylistManagerTests.RemovePlaylistsAsync_WhenOwnerAlreadyDeleted_RemovesOnlyOwnedPrivatePlaylists() in /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/Playlists/PlaylistManagerTests.cs:line 98
+--- End of stack trace from previous location ---
+
+Test Run Failed.
+Total tests: 1
+     Failed: 1
+ Total time: 2.1319 Seconds
