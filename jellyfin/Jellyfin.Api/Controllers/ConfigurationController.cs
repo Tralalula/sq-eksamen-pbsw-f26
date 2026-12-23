@@ -130,15 +130,18 @@ public class ConfigurationController : BaseJellyfinApiController
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public ActionResult UpdateBrandingConfiguration([FromBody, Required] BrandingOptionsDto configuration)
     {
-        // Get the current branding configuration to preserve SplashscreenLocation
+        // Create a new BrandingOptions instance preserving SplashscreenLocation so the live
+        // cached instance is not mutated if SaveConfiguration fails.
         var currentBranding = (BrandingOptions)_configurationManager.GetConfiguration("branding");
+        var updatedBranding = new BrandingOptions
+        {
+            LoginDisclaimer = configuration.LoginDisclaimer,
+            CustomCss = configuration.CustomCss,
+            SplashscreenEnabled = configuration.SplashscreenEnabled,
+            SplashscreenLocation = currentBranding.SplashscreenLocation
+        };
 
-        // Update only the properties from BrandingOptionsDto
-        currentBranding.LoginDisclaimer = configuration.LoginDisclaimer;
-        currentBranding.CustomCss = configuration.CustomCss;
-        currentBranding.SplashscreenEnabled = configuration.SplashscreenEnabled;
-
-        _configurationManager.SaveConfiguration("branding", currentBranding);
+        _configurationManager.SaveConfiguration("branding", updatedBranding);
 
         return NoContent();
     }

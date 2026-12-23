@@ -158,6 +158,11 @@ namespace Emby.Server.Implementations.AppBase
         /// </summary>
         public void SaveConfiguration()
         {
+            SaveConfigurationInternal(CommonConfiguration);
+        }
+
+        private void SaveConfigurationInternal(BaseApplicationConfiguration configuration)
+        {
             Logger.LogInformation("Saving system configuration");
             var path = CommonApplicationPaths.SystemConfigurationFilePath;
 
@@ -165,7 +170,8 @@ namespace Emby.Server.Implementations.AppBase
 
             lock (_configurationSyncLock)
             {
-                XmlSerializer.SerializeToFile(CommonConfiguration, path);
+                XmlSerializer.SerializeToFile(configuration, path);
+                CommonConfiguration = configuration;
             }
 
             OnConfigurationUpdated();
@@ -192,8 +198,7 @@ namespace Emby.Server.Implementations.AppBase
 
             ValidateCachePath(newConfiguration);
 
-            CommonConfiguration = newConfiguration;
-            SaveConfiguration();
+            SaveConfigurationInternal(newConfiguration);
         }
 
         /// <summary>
@@ -339,14 +344,13 @@ namespace Emby.Server.Implementations.AppBase
 
             NamedConfigurationUpdating?.Invoke(this, new ConfigurationUpdateEventArgs(key, configuration));
 
-            _configurations.AddOrUpdate(key, configuration, (_, _) => configuration);
-
             var path = GetConfigurationFile(key);
             Directory.CreateDirectory(Path.GetDirectoryName(path) ?? throw new InvalidOperationException("Path can't be a root directory."));
 
             lock (_configurationSyncLock)
             {
                 XmlSerializer.SerializeToFile(configuration, path);
+                _configurations.AddOrUpdate(key, configuration, (_, _) => configuration);
             }
 
             OnNamedConfigurationUpdated(key, configuration);

@@ -71,9 +71,40 @@ namespace Emby.Server.Implementations.Serialization
         /// <param name="file">The file.</param>
         public void SerializeToFile(object obj, string file)
         {
-            using (var stream = new FileStream(file, FileMode.Create, FileAccess.Write))
+            var directory = Path.GetDirectoryName(file);
+            var tempFile = Path.Combine(
+                string.IsNullOrEmpty(directory) ? "." : directory,
+                "." + Path.GetFileName(file) + "." + Guid.NewGuid().ToString("N") + ".tmp");
+
+            try
             {
-                SerializeToStream(obj, stream);
+                using (var stream = new FileStream(tempFile, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    SerializeToStream(obj, stream);
+                    stream.Flush(flushToDisk: true);
+                }
+
+                File.Move(tempFile, file, overwrite: true);
+            }
+            catch
+            {
+                try
+                {
+                    if (File.Exists(tempFile))
+                    {
+                        File.Delete(tempFile);
+                    }
+                }
+                catch (IOException)
+                {
+                    // Best-effort cleanup of partial temporary file.
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    // Best-effort cleanup of partial temporary file.
+                }
+
+                throw;
             }
         }
 

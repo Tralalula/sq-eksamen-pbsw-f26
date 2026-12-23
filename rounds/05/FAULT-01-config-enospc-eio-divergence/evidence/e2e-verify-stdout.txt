@@ -1,0 +1,23 @@
+
+=== Round 5 E2E Verification: FAULT-01 (PROP-30) on jellyfin-sq-patched:FAULT-01 ===
+
+[1/2] Running passing control (unconstrained /config/config with identical large payload)...
+      Control POST=204, live ServerName='Control-LargePayload-Saved', post-restart ServerName='Control-LargePayload-Saved', xml_valid=True (14153 B)
+[2/2] Running ENOSPC trigger arm (1 MiB tmpfs on /config/config, 4 KiB left free + tmpfs-accurate reboot)...
+      Baseline committed: ServerName='Sentinel-Baseline', size=6922 B, valid_xml=True
+      Tmpfs after fill (1K-blocks total used avail): 1024 1020 4
+      Under ENOSPC: POST=500, live GET ServerName='Sentinel-Baseline', disk valid_xml=True size=6922 B, tmp_leftovers=[]
+      After space freed + restart: GET ServerName='Sentinel-Baseline', Public ServerName='Sentinel-Baseline', IsStartupWizardCompleted=True, xml_valid=True (6922 B)
+[Boundary 1/2] Named config (branding.xml) under ENOSPC (4 KiB free) + zero .tmp leaks + recovery...
+      Boundary 1: ENOSPC POST=500, live='Branding-Baseline', disk_valid=True ('Branding-Baseline'), tmp_leftovers=[], recovery POST=204 ('Branding-Recovered') -> PASS
+[Boundary 2/2] Strict 0-byte-free ENOSPC on POST /System/Configuration + recovery...
+      Boundary 2 (df=1024 1024 0): POST=500, live='Sentinel-ZeroFree', disk_valid=True ('Sentinel-ZeroFree'), tmp=[], recovery=204/'ZeroBytes-Recovered' -> PASS
+
+==============================================================================
+Control    (unconstrained 40-repo payload) : PASS
+Vector A   (ENOSPC 4 KiB free + restart)   : PASS
+Boundary 1 (branding.xml ENOSPC + recovery): PASS
+Boundary 2 (0-byte-free ENOSPC + recovery) : PASS
+OVERALL VERDICT                            : VERIFIED FIXED
+==============================================================================
+

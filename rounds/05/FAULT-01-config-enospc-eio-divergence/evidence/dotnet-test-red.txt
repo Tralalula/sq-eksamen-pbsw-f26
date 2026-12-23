@@ -1,0 +1,116 @@
+  Jellyfin.Database.Implementations -> /tmp/jf-artifacts/bin/Jellyfin.Database.Implementations/release/Jellyfin.Database.Implementations.dll
+  Jellyfin.Extensions -> /tmp/jf-artifacts/bin/Jellyfin.Extensions/release/Jellyfin.Extensions.dll
+  Jellyfin.MediaEncoding.Keyframes -> /tmp/jf-artifacts/bin/Jellyfin.MediaEncoding.Keyframes/release/Jellyfin.MediaEncoding.Keyframes.dll
+  Jellyfin.Data -> /tmp/jf-artifacts/bin/Jellyfin.Data/release/Jellyfin.Data.dll
+  MediaBrowser.Model -> /tmp/jf-artifacts/bin/MediaBrowser.Model/release/MediaBrowser.Model.dll
+  MediaBrowser.Common -> /tmp/jf-artifacts/bin/MediaBrowser.Common/release/MediaBrowser.Common.dll
+  Emby.Naming -> /tmp/jf-artifacts/bin/Emby.Naming/release/Emby.Naming.dll
+  Jellyfin.Database.Providers.Sqlite -> /tmp/jf-artifacts/bin/Jellyfin.Database.Providers.Sqlite/release/Jellyfin.Database.Providers.Sqlite.dll
+  MediaBrowser.Controller -> /tmp/jf-artifacts/bin/MediaBrowser.Controller/release/MediaBrowser.Controller.dll
+  MediaBrowser.MediaEncoding -> /tmp/jf-artifacts/bin/MediaBrowser.MediaEncoding/release/MediaBrowser.MediaEncoding.dll
+  MediaBrowser.XbmcMetadata -> /tmp/jf-artifacts/bin/MediaBrowser.XbmcMetadata/release/MediaBrowser.XbmcMetadata.dll
+  MediaBrowser.LocalMetadata -> /tmp/jf-artifacts/bin/MediaBrowser.LocalMetadata/release/MediaBrowser.LocalMetadata.dll
+  MediaBrowser.Providers -> /tmp/jf-artifacts/bin/MediaBrowser.Providers/release/MediaBrowser.Providers.dll
+  Jellyfin.Drawing -> /tmp/jf-artifacts/bin/Jellyfin.Drawing/release/Jellyfin.Drawing.dll
+  Emby.Photos -> /tmp/jf-artifacts/bin/Emby.Photos/release/Emby.Photos.dll
+  Jellyfin.Networking -> /tmp/jf-artifacts/bin/Jellyfin.Networking/release/Jellyfin.Networking.dll
+  Jellyfin.Server.Implementations -> /tmp/jf-artifacts/bin/Jellyfin.Server.Implementations/release/Jellyfin.Server.Implementations.dll
+  Jellyfin.MediaEncoding.Hls -> /tmp/jf-artifacts/bin/Jellyfin.MediaEncoding.Hls/release/Jellyfin.MediaEncoding.Hls.dll
+  Jellyfin.LiveTv -> /tmp/jf-artifacts/bin/Jellyfin.LiveTv/release/Jellyfin.LiveTv.dll
+  Jellyfin.Drawing.Skia -> /tmp/jf-artifacts/bin/Jellyfin.Drawing.Skia/release/Jellyfin.Drawing.Skia.dll
+  Jellyfin.Api -> /tmp/jf-artifacts/bin/Jellyfin.Api/release/Jellyfin.Api.dll
+  Emby.Server.Implementations -> /tmp/jf-artifacts/bin/Emby.Server.Implementations/release/Emby.Server.Implementations.dll
+  Jellyfin.Server -> /tmp/jf-artifacts/bin/Jellyfin.Server/release/jellyfin.dll
+  Jellyfin.Server.Integration.Tests -> /tmp/jf-artifacts/bin/Jellyfin.Server.Integration.Tests/release/Jellyfin.Server.Integration.Tests.dll
+  Jellyfin.Server.Implementations.Tests -> /tmp/jf-artifacts/bin/Jellyfin.Server.Implementations.Tests/release/Jellyfin.Server.Implementations.Tests.dll
+Test run for /tmp/jf-artifacts/bin/Jellyfin.Server.Implementations.Tests/release/Jellyfin.Server.Implementations.Tests.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.1 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+/tmp/jf-artifacts/bin/Jellyfin.Server.Implementations.Tests/release/Jellyfin.Server.Implementations.Tests.dll
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 10.0.2)
+[xUnit.net 00:00:00.29]   Discovering: Jellyfin.Server.Implementations.Tests
+[xUnit.net 00:00:01.18]   Discovered:  Jellyfin.Server.Implementations.Tests
+[xUnit.net 00:00:01.39]   Starting:    Jellyfin.Server.Implementations.Tests
+[xUnit.net 00:00:01.66]     Jellyfin.Server.Implementations.Tests.Configuration.ConfigurationPersistenceTests.SaveNamedConfiguration_WhenSerializeToFileThrowsIOException_PreservesPreviousConfiguration [FAIL]
+[xUnit.net 00:00:01.66]       Assert.Equal() Failure: Strings differ
+[xUnit.net 00:00:01.66]                        ↓ (pos 6)
+[xUnit.net 00:00:01.66]       Expected: "Named-Baseline"
+[xUnit.net 00:00:01.66]       Actual:   "Named-ENOSPC-UNCOMMITTED"
+[xUnit.net 00:00:01.66]                        ↑ (pos 6)
+[xUnit.net 00:00:01.66]       Stack Trace:
+[xUnit.net 00:00:01.66]         /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/Configuration/ConfigurationPersistenceTests.cs(136,0): at Jellyfin.Server.Implementations.Tests.Configuration.ConfigurationPersistenceTests.SaveNamedConfiguration_WhenSerializeToFileThrowsIOException_PreservesPreviousConfiguration()
+[xUnit.net 00:00:01.66]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+[xUnit.net 00:00:01.66]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:01.76]     Jellyfin.Server.Implementations.Tests.Configuration.ConfigurationPersistenceTests.ReplaceConfiguration_WhenSerializeToFileThrowsIOException_PreservesPreviousCommonConfiguration [FAIL]
+[xUnit.net 00:00:01.76]       Assert.Equal() Failure: Strings differ
+[xUnit.net 00:00:01.76]                  ↓ (pos 0)
+[xUnit.net 00:00:01.76]       Expected: "Sentinel-Baseline"
+[xUnit.net 00:00:01.76]       Actual:   "AgonyBox-ENOSPC-UNCOMMITTED"
+[xUnit.net 00:00:01.76]                  ↑ (pos 0)
+[xUnit.net 00:00:01.76]       Stack Trace:
+[xUnit.net 00:00:01.76]         /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/Configuration/ConfigurationPersistenceTests.cs(97,0): at Jellyfin.Server.Implementations.Tests.Configuration.ConfigurationPersistenceTests.ReplaceConfiguration_WhenSerializeToFileThrowsIOException_PreservesPreviousCommonConfiguration()
+[xUnit.net 00:00:01.76]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+[xUnit.net 00:00:01.76]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:01.79]     Jellyfin.Server.Implementations.Tests.Configuration.ConfigurationPersistenceTests.MyXmlSerializer_SerializeToFile_WhenSerializationFailsMidWrite_PreservesExistingFileIntact [FAIL]
+[xUnit.net 00:00:01.79]       System.InvalidOperationException : There is an error in XML document (2, 2).
+[xUnit.net 00:00:01.79]       ---- System.InvalidOperationException : <FailingMidWritePayload xmlns=''> was not expected.
+[xUnit.net 00:00:01.79]       Stack Trace:
+[xUnit.net 00:00:01.79]            at System.Xml.Serialization.XmlSerializer.Deserialize(XmlReader xmlReader, String encodingStyle, XmlDeserializationEvents events)
+[xUnit.net 00:00:01.79]            at System.Xml.Serialization.XmlSerializer.Deserialize(XmlReader xmlReader)
+[xUnit.net 00:00:01.79]         /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/Emby.Server.Implementations/Serialization/MyXmlSerializer.cs(47,0): at Emby.Server.Implementations.Serialization.MyXmlSerializer.DeserializeFromStream(Type type, Stream stream)
+[xUnit.net 00:00:01.79]         /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/Emby.Server.Implementations/Serialization/MyXmlSerializer.cs(92,0): at Emby.Server.Implementations.Serialization.MyXmlSerializer.DeserializeFromFile(Type type, String file)
+[xUnit.net 00:00:01.79]         /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/Configuration/ConfigurationPersistenceTests.cs(159,0): at Jellyfin.Server.Implementations.Tests.Configuration.ConfigurationPersistenceTests.MyXmlSerializer_SerializeToFile_WhenSerializationFailsMidWrite_PreservesExistingFileIntact()
+[xUnit.net 00:00:01.79]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+[xUnit.net 00:00:01.79]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:01.79]         ----- Inner Stack Trace -----
+[xUnit.net 00:00:01.79]            at Microsoft.Xml.Serialization.GeneratedAssembly.XmlSerializationReaderServerConfiguration.Read15_ServerConfiguration()
+[xUnit.net 00:00:01.79]            at InvokeStub_XmlSerializationReaderServerConfiguration.Read15_ServerConfiguration(Object, Object, IntPtr*)
+[xUnit.net 00:00:01.79]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:01.82]   Finished:    Jellyfin.Server.Implementations.Tests (ID = '4ba1102e05990a94d6fc10ba19989ecd28e032e03ac21c4f636d08714800aab9')
+  Failed Jellyfin.Server.Implementations.Tests.Configuration.ConfigurationPersistenceTests.SaveNamedConfiguration_WhenSerializeToFileThrowsIOException_PreservesPreviousConfiguration [133 ms]
+  Error Message:
+   Assert.Equal() Failure: Strings differ
+                 ↓ (pos 6)
+Expected: "Named-Baseline"
+Actual:   "Named-ENOSPC-UNCOMMITTED"
+                 ↑ (pos 6)
+  Stack Trace:
+     at Jellyfin.Server.Implementations.Tests.Configuration.ConfigurationPersistenceTests.SaveNamedConfiguration_WhenSerializeToFileThrowsIOException_PreservesPreviousConfiguration() in /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/Configuration/ConfigurationPersistenceTests.cs:line 136
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Passed Jellyfin.Server.Implementations.Tests.Configuration.ConfigurationPersistenceTests.MyXmlSerializer_SerializeToFile_WhenSuccessful_OverwritesAtomicallyWithoutTempArtifacts [64 ms]
+  Failed Jellyfin.Server.Implementations.Tests.Configuration.ConfigurationPersistenceTests.ReplaceConfiguration_WhenSerializeToFileThrowsIOException_PreservesPreviousCommonConfiguration [9 ms]
+  Error Message:
+   Assert.Equal() Failure: Strings differ
+           ↓ (pos 0)
+Expected: "Sentinel-Baseline"
+Actual:   "AgonyBox-ENOSPC-UNCOMMITTED"
+           ↑ (pos 0)
+  Stack Trace:
+     at Jellyfin.Server.Implementations.Tests.Configuration.ConfigurationPersistenceTests.ReplaceConfiguration_WhenSerializeToFileThrowsIOException_PreservesPreviousCommonConfiguration() in /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/Configuration/ConfigurationPersistenceTests.cs:line 97
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed Jellyfin.Server.Implementations.Tests.Configuration.ConfigurationPersistenceTests.MyXmlSerializer_SerializeToFile_WhenSerializationFailsMidWrite_PreservesExistingFileIntact [21 ms]
+  Error Message:
+   System.InvalidOperationException : There is an error in XML document (2, 2).
+---- System.InvalidOperationException : <FailingMidWritePayload xmlns=''> was not expected.
+  Stack Trace:
+     at System.Xml.Serialization.XmlSerializer.Deserialize(XmlReader xmlReader, String encodingStyle, XmlDeserializationEvents events)
+   at System.Xml.Serialization.XmlSerializer.Deserialize(XmlReader xmlReader)
+   at Emby.Server.Implementations.Serialization.MyXmlSerializer.DeserializeFromStream(Type type, Stream stream) in /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/Emby.Server.Implementations/Serialization/MyXmlSerializer.cs:line 47
+   at Emby.Server.Implementations.Serialization.MyXmlSerializer.DeserializeFromFile(Type type, String file) in /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/Emby.Server.Implementations/Serialization/MyXmlSerializer.cs:line 92
+   at Jellyfin.Server.Implementations.Tests.Configuration.ConfigurationPersistenceTests.MyXmlSerializer_SerializeToFile_WhenSerializationFailsMidWrite_PreservesExistingFileIntact() in /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/Configuration/ConfigurationPersistenceTests.cs:line 159
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+----- Inner Stack Trace -----
+   at Microsoft.Xml.Serialization.GeneratedAssembly.XmlSerializationReaderServerConfiguration.Read15_ServerConfiguration()
+   at InvokeStub_XmlSerializationReaderServerConfiguration.Read15_ServerConfiguration(Object, Object, IntPtr*)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+
+Test Run Failed.
+Total tests: 4
+     Passed: 1
+     Failed: 3
+ Total time: 2.5791 Seconds
