@@ -152,19 +152,13 @@ public class BackupService : IBackupService
                 }
             }
 
-            CopyDirectory("Config", _applicationPaths.ConfigurationDirectoryPath);
-            CopyDirectory("Data", _applicationPaths.DataPath, exclude: ["metadata", "metadata-default"]);
-            CopyDirectory("Root", _applicationPaths.RootFolderPath);
-            CopyDirectory("Data/metadata", _applicationPaths.InternalMetadataPath);
-            CopyDirectory("Data/metadata-default", _applicationPaths.DefaultInternalMetadataPath);
-
             if (manifest.Options.Database)
             {
                 _logger.LogInformation("Begin restoring Database");
                 var dbContext = await _dbProvider.CreateDbContextAsync().ConfigureAwait(false);
                 await using (dbContext.ConfigureAwait(false))
                 {
-                    // restore migration history manually
+                    // Validate and deserialize migration history and all table payloads before mutating database or files.
                     var historyEntry = zipArchive.GetEntry(NormalizePathSeparator(Path.Combine("Database", $"{nameof(HistoryRow)}.json")));
                     if (historyEntry is null)
                     {
@@ -180,32 +174,13 @@ public class BackupService : IBackupService
                             throw new InvalidOperationException("Cannot restore backup that has no History data.");
                     }
 
-                    var historyRepository = dbContext.GetService<IHistoryRepository>();
-                    await historyRepository.CreateIfNotExistsAsync().ConfigureAwait(false);
-
-                    foreach (var item in await historyRepository.GetAppliedMigrationsAsync(CancellationToken.None).ConfigureAwait(false))
-                    {
-                        var insertScript = historyRepository.GetDeleteScript(item.MigrationId);
-                        await dbContext.Database.ExecuteSqlRawAsync(insertScript).ConfigureAwait(false);
-                    }
-
-                    foreach (var item in historyEntries)
-                    {
-                        var insertScript = historyRepository.GetInsertScript(item);
-                        await dbContext.Database.ExecuteSqlRawAsync(insertScript).ConfigureAwait(false);
-                    }
-
                     dbContext.ChangeTracker.QueryTrackingBehavior = QueryTrackingBehavior.NoTracking;
                     var entityTypes = typeof(JellyfinDbContext).GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
                         .Where(e => e.PropertyType.IsAssignableTo(typeof(IQueryable)))
                         .Select(e => (Type: e, Set: e.GetValue(dbContext) as IQueryable))
                         .ToArray();
 
-                    var tableNames = entityTypes.Select(f => dbContext.Model.FindEntityType(f.Type.PropertyType.GetGenericArguments()[0])!.GetSchemaQualifiedTableName()!);
-                    _logger.LogInformation("Begin purging database");
-                    await _jellyfinDatabaseProvider.PurgeDatabase(dbContext, tableNames).ConfigureAwait(false);
-                    _logger.LogInformation("Database Purged");
-
+                    var entitiesToRestore = new List<object>();
                     foreach (var entityType in entityTypes)
                     {
                         _logger.LogInformation("Read backup of {Table}", entityType.Type.Name);
@@ -230,26 +205,63 @@ public class BackupService : IBackupService
                                     throw new InvalidOperationException($"Cannot deserialize entity '{item}'");
                                 }
 
-                                try
-                                {
-                                    records++;
-                                    dbContext.Add(entity);
-                                }
-                                catch (Exception ex)
-                                {
-                                    _logger.LogError(ex, "Could not store entity {Entity}, continuing anyway", item);
-                                }
+                                records++;
+                                entitiesToRestore.Add(entity);
                             }
 
                             _logger.LogInformation("Prepared to restore {Number} entries for {Table}", records, entityType.Type.Name);
                         }
                     }
 
-                    _logger.LogInformation("Try restore Database");
-                    await dbContext.SaveChangesAsync().ConfigureAwait(false);
-                    _logger.LogInformation("Restored database");
+                    var historyRepository = dbContext.GetService<IHistoryRepository>();
+                    await historyRepository.CreateIfNotExistsAsync().ConfigureAwait(false);
+                    var appliedMigrations = await historyRepository.GetAppliedMigrationsAsync(CancellationToken.None).ConfigureAwait(false);
+                    var tableNames = entityTypes.Select(f => dbContext.Model.FindEntityType(f.Type.PropertyType.GetGenericArguments()[0])!.GetSchemaQualifiedTableName()!).ToArray();
+
+                    var transaction = await dbContext.Database.BeginTransactionAsync().ConfigureAwait(false);
+                    await using (transaction.ConfigureAwait(false))
+                    {
+                        foreach (var item in appliedMigrations)
+                        {
+                            var deleteScript = historyRepository.GetDeleteScript(item.MigrationId);
+                            await dbContext.Database.ExecuteSqlRawAsync(deleteScript).ConfigureAwait(false);
+                        }
+
+                        foreach (var item in historyEntries)
+                        {
+                            var insertScript = historyRepository.GetInsertScript(item);
+                            await dbContext.Database.ExecuteSqlRawAsync(insertScript).ConfigureAwait(false);
+                        }
+
+                        _logger.LogInformation("Begin purging database");
+                        await _jellyfinDatabaseProvider.PurgeDatabase(dbContext, tableNames).ConfigureAwait(false);
+                        _logger.LogInformation("Database Purged");
+
+                        foreach (var entity in entitiesToRestore)
+                        {
+                            try
+                            {
+                                dbContext.Add(entity);
+                            }
+                            catch (Exception ex)
+                            {
+                                _logger.LogError(ex, "Could not store entity {Entity}, continuing anyway", entity);
+                            }
+                        }
+
+                        _logger.LogInformation("Try restore Database");
+                        await dbContext.SaveChangesAsync().ConfigureAwait(false);
+                        await transaction.CommitAsync().ConfigureAwait(false);
+                        _logger.LogInformation("Restored database");
+                    }
                 }
             }
+
+            CopyDirectory("Config", _applicationPaths.ConfigurationDirectoryPath);
+            CopyDirectory("Data", _applicationPaths.DataPath, exclude: ["metadata", "metadata-default"]);
+            CopyDirectory("Root", _applicationPaths.RootFolderPath);
+            CopyDirectory("Data/metadata", _applicationPaths.InternalMetadataPath);
+            CopyDirectory("Data/metadata-default", _applicationPaths.DefaultInternalMetadataPath);
 
             _logger.LogInformation("Restored Jellyfin system from {Date}", manifest.DateCreated);
         }

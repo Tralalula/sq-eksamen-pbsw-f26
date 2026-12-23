@@ -1,0 +1,29 @@
+
+=== Round 5 E2E Verification: FAULT-02 (PROP-15) on jellyfin-sq-patched:FAULT-02 ===
+
+[1/7] Creating valid backup archive A_good.zip from S_backup (BackupBox / backup_admin)...
+      Created A_good.zip (17412 B, 44 entries)
+[2/7] Building clean S_live template (LiveBox / live_admin)...
+      S_live baseline: {'system_xml_server_name': 'LiveBox', 'system_xml_wizard_completed': 'true', 'system_xml_valid': True, 'users': ['live_admin'], 'user_count': 1, 'baseitems_count': 7, 'sqlite_integrity': 'ok'}
+[3/7] Control A: Valid archive restore (A_good.zip)...
+      Control A: PASS ({'system_xml_server_name': 'BackupBox', 'system_xml_wizard_completed': 'true', 'system_xml_valid': True, 'users': ['backup_admin'], 'user_count': 1, 'baseitems_count': 7, 'sqlite_integrity': 'ok'})
+[4/7] Control B: Missing manifest.json leaves S_live untouched...
+      Control B: PASS ({'system_xml_server_name': 'LiveBox', 'system_xml_wizard_completed': 'true', 'system_xml_valid': True, 'users': ['live_admin'], 'user_count': 1, 'baseitems_count': 7, 'sqlite_integrity': 'ok'})
+[5/7] Fixed Check 1 & 2a: Missing HistoryRow.json & Truncated BaseItems.json preserve S_live...
+      Missing HistoryRow.json: PASS ({'system_xml_server_name': 'LiveBox', 'system_xml_wizard_completed': 'true', 'system_xml_valid': True, 'users': ['live_admin'], 'user_count': 1, 'baseitems_count': 7, 'sqlite_integrity': 'ok'})
+      Truncated BaseItems.json: PASS ({'system_xml_server_name': 'LiveBox', 'system_xml_wizard_completed': 'true', 'system_xml_valid': True, 'users': ['live_admin'], 'user_count': 1, 'baseitems_count': 7, 'sqlite_integrity': 'ok'})
+[6/7] Fixed Check 2b: Omitted BaseItems.json rolls back transaction & preserves S_live...
+      Omitted BaseItems.json: PASS ({'system_xml_server_name': 'LiveBox', 'system_xml_wizard_completed': 'true', 'system_xml_valid': True, 'users': ['live_admin'], 'user_count': 1, 'baseitems_count': 7, 'sqlite_integrity': 'ok'})
+[7/7] Fresh Boundary: Truncated Users.json leaves S_live intact, then A_good.zip succeeds on same dir...
+      Boundary (trunc Users.json -> follow-up A_good.zip): trunc_ok=True, follow_good_ok=True -> PASS
+
+==============================================================================
+Control A (valid A_good.zip restore)         : PASS
+Control B (missing manifest.json untouched)  : PASS
+Fixed 1   (missing HistoryRow.json atomic)   : PASS
+Fixed 2a  (truncated BaseItems.json atomic)  : PASS
+Fixed 2b  (omitted BaseItems.json rollback)  : PASS
+Boundary  (trunc Users.json + followup good) : PASS
+OVERALL VERDICT                              : VERIFIED FIXED
+==============================================================================
+

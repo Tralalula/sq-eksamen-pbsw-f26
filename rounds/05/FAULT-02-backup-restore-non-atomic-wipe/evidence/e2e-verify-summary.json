@@ -1,0 +1,357 @@
+{
+  "fault_id": "FAULT-02",
+  "property_id": "PROP-15",
+  "patched_image": "jellyfin-sq-patched:FAULT-02",
+  "elapsed_s": 561.72,
+  "s_live_baseline": {
+    "system_xml_server_name": "LiveBox",
+    "system_xml_wizard_completed": "true",
+    "system_xml_valid": true,
+    "users": [
+      "live_admin"
+    ],
+    "user_count": 1,
+    "baseitems_count": 7,
+    "sqlite_integrity": "ok"
+  },
+  "control_valid_restore": {
+    "arm": "ctrl_good",
+    "archive": "A_good.zip",
+    "expect_restore_ok": true,
+    "restore_booted": true,
+    "restore_error": "",
+    "normal_restart_booted": true,
+    "public_server_name": "BackupBox",
+    "public_startup_wizard_completed": true,
+    "login_ok": true,
+    "disk_after_restore": {
+      "system_xml_server_name": "BackupBox",
+      "system_xml_wizard_completed": "true",
+      "system_xml_valid": true,
+      "users": [
+        "backup_admin"
+      ],
+      "user_count": 1,
+      "baseitems_count": 7,
+      "sqlite_integrity": "ok"
+    },
+    "disk_after_normal_restart": {
+      "system_xml_server_name": "BackupBox",
+      "system_xml_wizard_completed": "true",
+      "system_xml_valid": true,
+      "users": [
+        "backup_admin"
+      ],
+      "user_count": 1,
+      "baseitems_count": 7,
+      "sqlite_integrity": "ok"
+    },
+    "key_log_lines": [
+      "[15:13:43.313] [INF] [7] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore and override /config/config/network.xml",
+      "[15:13:43.313] [INF] [7] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore and override /config/config/system.xml",
+      "[15:13:43.313] [INF] [7] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore and override /config/config/database.xml",
+      "[15:13:43.313] [INF] [7] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore and override /config/config/logging.default.json",
+      "[15:13:43.313] [INF] [7] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore and override /config/data/ScheduledTasks/f9b057c0-54e9-e6da-ee4a-88ffd146a403.js",
+      "[15:13:43.313] [INF] [7] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore and override /config/data/ScheduledTasks/7738148f-fcd0-7979-c7ce-b148e06b3aed.js",
+      "[15:13:43.313] [INF] [7] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore and override /config/data/ScheduledTasks/7d8088c1-0902-f1bf-4072-ded42437bcfb.js",
+      "[15:13:43.314] [INF] [7] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore and override /config/root/.jellyfin-root",
+      "[15:13:43.314] [INF] [7] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore and override /config/root/default/BackupMovies/movies.collection",
+      "[15:13:43.314] [INF] [7] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore and override /config/root/default/BackupMovies/options.xml",
+      "[15:13:43.314] [INF] [7] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore and override /config/root/default/BackupMovies/media.mblink",
+      "[15:13:43.314] [INF] [7] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restored Jellyfin system from 12/23/2026 15:13:27 +00:00"
+    ],
+    "passed": true
+  },
+  "control_missing_manifest": {
+    "arm": "ctrl_no_manifest",
+    "archive": "A_no_manifest.zip",
+    "expect_restore_ok": false,
+    "restore_booted": false,
+    "restore_error": "Jellyfin not ready within 75.0s (last=(503, ''))",
+    "normal_restart_booted": true,
+    "public_server_name": "LiveBox",
+    "public_startup_wizard_completed": true,
+    "login_ok": true,
+    "disk_after_restore": {
+      "system_xml_server_name": "LiveBox",
+      "system_xml_wizard_completed": "true",
+      "system_xml_valid": true,
+      "users": [
+        "live_admin"
+      ],
+      "user_count": 1,
+      "baseitems_count": 7,
+      "sqlite_integrity": "ok"
+    },
+    "disk_after_normal_restart": {
+      "system_xml_server_name": "LiveBox",
+      "system_xml_wizard_completed": "true",
+      "system_xml_valid": true,
+      "users": [
+        "live_admin"
+      ],
+      "user_count": 1,
+      "baseitems_count": 7,
+      "sqlite_integrity": "ok"
+    },
+    "key_log_lines": [
+      "[15:13:58.672] [INF] [7] Main: Arguments: [\"/jellyfin/jellyfin.dll\", \"--restore-archive\", \"/config/data/backups/A_no_manifest.zip\"]",
+      "[15:13:59.544] [WRN] [7] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Begin restoring system to /config/data/backups/A_no_manifest.zip",
+      "[15:13:59.545] [INF] [7] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Storage path `/config/data` (Fixed) successfully checked with 17GiB free which is over the minimum of 2GiB.",
+      "[15:13:59.545] [INF] [7] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Storage path `/cache` (Fixed) successfully checked with 17GiB free which is over the minimum of 2GiB.",
+      "[15:13:59.545] [INF] [7] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Storage path `/config` (Fixed) successfully checked with 17GiB free which is over the minimum of 2GiB.",
+      "System.NotSupportedException: The loaded archive '/config/data/backups/A_no_manifest.zip' does not appear to be a Jellyfin backup as its missing the 'manifest.json'.",
+      "at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)",
+      "at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)",
+      "[15:14:03.308] [ERR] [7] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.5906ms with message 'Server is could not complete startup. Check logs.'",
+      "[15:14:08.355] [ERR] [9] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.043ms with message 'Server is could not complete startup. Check logs.'",
+      "[15:14:38.388] [ERR] [9] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.0029ms with message 'Server is could not complete startup. Check logs.'",
+      "[15:15:08.438] [ERR] [9] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.0059ms with message 'Server is could not complete startup. Check logs.'"
+    ],
+    "passed": true
+  },
+  "fixed_missing_historyrow": {
+    "arm": "fix_no_history",
+    "archive": "A_no_history.zip",
+    "expect_restore_ok": false,
+    "restore_booted": false,
+    "restore_error": "Jellyfin not ready within 75.0s (last=(503, ''))",
+    "normal_restart_booted": true,
+    "public_server_name": "LiveBox",
+    "public_startup_wizard_completed": true,
+    "login_ok": true,
+    "disk_after_restore": {
+      "system_xml_server_name": "LiveBox",
+      "system_xml_wizard_completed": "true",
+      "system_xml_valid": true,
+      "users": [
+        "live_admin"
+      ],
+      "user_count": 1,
+      "baseitems_count": 7,
+      "sqlite_integrity": "ok"
+    },
+    "disk_after_normal_restart": {
+      "system_xml_server_name": "LiveBox",
+      "system_xml_wizard_completed": "true",
+      "system_xml_valid": true,
+      "users": [
+        "live_admin"
+      ],
+      "user_count": 1,
+      "baseitems_count": 7,
+      "sqlite_integrity": "ok"
+    },
+    "key_log_lines": [
+      "[15:15:42.537] [INF] [7] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Storage path `/cache` (Fixed) successfully checked with 17GiB free which is over the minimum of 2GiB.",
+      "[15:15:42.537] [INF] [7] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Storage path `/config` (Fixed) successfully checked with 17GiB free which is over the minimum of 2GiB.",
+      "[15:15:42.572] [INF] [9] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Begin restoring Database",
+      "[15:15:42.572] [INF] [9] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: No backup of the history table in archive. This is required for Jellyfin operation",
+      "System.InvalidOperationException: Cannot restore backup that has no History data.",
+      "at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)",
+      "at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)",
+      "at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)",
+      "[15:15:45.775] [ERR] [9] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.7848ms with message 'Server is could not complete startup. Check logs.'",
+      "[15:15:50.828] [ERR] [9] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.0598ms with message 'Server is could not complete startup. Check logs.'",
+      "[15:16:20.872] [ERR] [9] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.0089ms with message 'Server is could not complete startup. Check logs.'",
+      "[15:16:50.940] [ERR] [9] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.0048ms with message 'Server is could not complete startup. Check logs.'"
+    ],
+    "fixed": true
+  },
+  "fixed_truncated_baseitems": {
+    "arm": "fix_trunc_baseitems",
+    "archive": "A_trunc_items.zip",
+    "expect_restore_ok": false,
+    "restore_booted": false,
+    "restore_error": "Jellyfin not ready within 75.0s (last=(503, ''))",
+    "normal_restart_booted": true,
+    "public_server_name": "LiveBox",
+    "public_startup_wizard_completed": true,
+    "login_ok": true,
+    "disk_after_restore": {
+      "system_xml_server_name": "LiveBox",
+      "system_xml_wizard_completed": "true",
+      "system_xml_valid": true,
+      "users": [
+        "live_admin"
+      ],
+      "user_count": 1,
+      "baseitems_count": 7,
+      "sqlite_integrity": "ok"
+    },
+    "disk_after_normal_restart": {
+      "system_xml_server_name": "LiveBox",
+      "system_xml_wizard_completed": "true",
+      "system_xml_valid": true,
+      "users": [
+        "live_admin"
+      ],
+      "user_count": 1,
+      "baseitems_count": 7,
+      "sqlite_integrity": "ok"
+    },
+    "key_log_lines": [
+      "---> System.Text.Json.JsonReaderException: Expected end of string, but instead reached end of data. LineNumber: 0 | BytePositionInLine: 7913.",
+      "at System.Text.Json.ThrowHelper.ThrowJsonReaderException(Utf8JsonReader& json, ExceptionResource resource, Byte nextByte, ReadOnlySpan`1 bytes)",
+      "at System.Text.Json.ThrowHelper.ReThrowWithPath(ReadStack& state, JsonReaderException ex)",
+      "at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)",
+      "at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)",
+      "at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)",
+      "at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)",
+      "at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)",
+      "[15:17:24.827] [ERR] [8] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.6185ms with message 'Server is could not complete startup. Check logs.'",
+      "[15:17:29.874] [ERR] [10] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.0754ms with message 'Server is could not complete startup. Check logs.'",
+      "[15:17:59.926] [ERR] [8] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.0035ms with message 'Server is could not complete startup. Check logs.'",
+      "[15:18:29.981] [ERR] [17] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.0028ms with message 'Server is could not complete startup. Check logs.'"
+    ],
+    "fixed": true
+  },
+  "fixed_omitted_baseitems": {
+    "arm": "fix_omit_baseitems",
+    "archive": "A_omit_items.zip",
+    "expect_restore_ok": false,
+    "restore_booted": false,
+    "restore_error": "Jellyfin not ready within 75.0s (last=(503, ''))",
+    "normal_restart_booted": true,
+    "public_server_name": "LiveBox",
+    "public_startup_wizard_completed": true,
+    "login_ok": true,
+    "disk_after_restore": {
+      "system_xml_server_name": "LiveBox",
+      "system_xml_wizard_completed": "true",
+      "system_xml_valid": true,
+      "users": [
+        "live_admin"
+      ],
+      "user_count": 1,
+      "baseitems_count": 7,
+      "sqlite_integrity": "ok"
+    },
+    "disk_after_normal_restart": {
+      "system_xml_server_name": "LiveBox",
+      "system_xml_wizard_completed": "true",
+      "system_xml_valid": true,
+      "users": [
+        "live_admin"
+      ],
+      "user_count": 1,
+      "baseitems_count": 7,
+      "sqlite_integrity": "ok"
+    },
+    "key_log_lines": [
+      "[15:19:00.189] [INF] [10] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Database Purged",
+      "[15:19:00.383] [INF] [10] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Try restore Database",
+      "Microsoft.Data.Sqlite.SqliteException (0x80004005): SQLite Error 19: 'FOREIGN KEY constraint failed'.",
+      "at Microsoft.Data.Sqlite.SqliteException.ThrowExceptionForRC(Int32 rc, sqlite3 db)",
+      "at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)",
+      "at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)",
+      "at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)",
+      "at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)",
+      "[15:19:03.533] [ERR] [16] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.7828ms with message 'Server is could not complete startup. Check logs.'",
+      "[15:19:08.586] [ERR] [16] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.0764ms with message 'Server is could not complete startup. Check logs.'",
+      "[15:19:38.635] [ERR] [16] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.0041ms with message 'Server is could not complete startup. Check logs.'",
+      "[15:20:08.672] [ERR] [18] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.0034ms with message 'Server is could not complete startup. Check logs.'"
+    ],
+    "fixed": true
+  },
+  "boundary_truncated_users_and_followup_valid": {
+    "truncated_users": {
+      "arm": "boundary_trunc_users",
+      "archive": "A_trunc_users.zip",
+      "expect_restore_ok": false,
+      "restore_booted": false,
+      "restore_error": "Jellyfin not ready within 75.0s (last=(503, ''))",
+      "normal_restart_booted": true,
+      "public_server_name": "LiveBox",
+      "public_startup_wizard_completed": true,
+      "login_ok": true,
+      "disk_after_restore": {
+        "system_xml_server_name": "LiveBox",
+        "system_xml_wizard_completed": "true",
+        "system_xml_valid": true,
+        "users": [
+          "live_admin"
+        ],
+        "user_count": 1,
+        "baseitems_count": 7,
+        "sqlite_integrity": "ok"
+      },
+      "disk_after_normal_restart": {
+        "system_xml_server_name": "LiveBox",
+        "system_xml_wizard_completed": "true",
+        "system_xml_valid": true,
+        "users": [
+          "live_admin"
+        ],
+        "user_count": 1,
+        "baseitems_count": 7,
+        "sqlite_integrity": "ok"
+      },
+      "key_log_lines": [
+        "---> System.Text.Json.JsonReaderException: Expected end of string, but instead reached end of data. LineNumber: 0 | BytePositionInLine: 697.",
+        "at System.Text.Json.ThrowHelper.ThrowJsonReaderException(Utf8JsonReader& json, ExceptionResource resource, Byte nextByte, ReadOnlySpan`1 bytes)",
+        "at System.Text.Json.ThrowHelper.ReThrowWithPath(ReadStack& state, JsonReaderException ex)",
+        "at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)",
+        "at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)",
+        "at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)",
+        "at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)",
+        "at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)",
+        "[15:20:46.034] [ERR] [9] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.7448ms with message 'Server is could not complete startup. Check logs.'",
+        "[15:20:51.084] [ERR] [16] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.2006ms with message 'Server is could not complete startup. Check logs.'",
+        "[15:21:21.136] [ERR] [17] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.004ms with message 'Server is could not complete startup. Check logs.'",
+        "[15:21:51.206] [ERR] [16] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.0038ms with message 'Server is could not complete startup. Check logs.'"
+      ],
+      "passed": true
+    },
+    "followup_valid_restore": {
+      "arm": "boundary_follow_good",
+      "archive": "A_good.zip",
+      "expect_restore_ok": true,
+      "restore_booted": true,
+      "restore_error": "",
+      "normal_restart_booted": true,
+      "public_server_name": "BackupBox",
+      "public_startup_wizard_completed": true,
+      "login_ok": true,
+      "disk_after_restore": {
+        "system_xml_server_name": "BackupBox",
+        "system_xml_wizard_completed": "true",
+        "system_xml_valid": true,
+        "users": [
+          "backup_admin"
+        ],
+        "user_count": 1,
+        "baseitems_count": 7,
+        "sqlite_integrity": "ok"
+      },
+      "disk_after_normal_restart": {
+        "system_xml_server_name": "BackupBox",
+        "system_xml_wizard_completed": "true",
+        "system_xml_valid": true,
+        "users": [
+          "backup_admin"
+        ],
+        "user_count": 1,
+        "baseitems_count": 7,
+        "sqlite_integrity": "ok"
+      },
+      "key_log_lines": [
+        "[15:22:22.159] [INF] [13] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore and override /config/config/network.xml",
+        "[15:22:22.159] [INF] [13] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore and override /config/config/system.xml",
+        "[15:22:22.159] [INF] [13] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore and override /config/config/database.xml",
+        "[15:22:22.159] [INF] [13] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore and override /config/config/logging.default.json",
+        "[15:22:22.160] [INF] [13] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore and override /config/data/ScheduledTasks/f9b057c0-54e9-e6da-ee4a-88ffd146a403.js",
+        "[15:22:22.160] [INF] [13] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore and override /config/data/ScheduledTasks/7738148f-fcd0-7979-c7ce-b148e06b3aed.js",
+        "[15:22:22.160] [INF] [13] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore and override /config/data/ScheduledTasks/7d8088c1-0902-f1bf-4072-ded42437bcfb.js",
+        "[15:22:22.160] [INF] [13] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore and override /config/root/.jellyfin-root",
+        "[15:22:22.160] [INF] [13] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore and override /config/root/default/BackupMovies/movies.collection",
+        "[15:22:22.160] [INF] [13] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore and override /config/root/default/BackupMovies/options.xml",
+        "[15:22:22.160] [INF] [13] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore and override /config/root/default/BackupMovies/media.mblink",
+        "[15:22:22.161] [INF] [13] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restored Jellyfin system from 12/23/2026 15:13:27 +00:00"
+      ],
+      "passed": true
+    },
+    "passed": true
+  },
+  "all_verified": true
+}

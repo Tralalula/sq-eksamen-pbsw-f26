@@ -1,0 +1,96 @@
+  Jellyfin.Database.Implementations -> /tmp/jf-artifacts/bin/Jellyfin.Database.Implementations/release/Jellyfin.Database.Implementations.dll
+  Jellyfin.Extensions -> /tmp/jf-artifacts/bin/Jellyfin.Extensions/release/Jellyfin.Extensions.dll
+  Jellyfin.MediaEncoding.Keyframes -> /tmp/jf-artifacts/bin/Jellyfin.MediaEncoding.Keyframes/release/Jellyfin.MediaEncoding.Keyframes.dll
+  Jellyfin.Data -> /tmp/jf-artifacts/bin/Jellyfin.Data/release/Jellyfin.Data.dll
+  MediaBrowser.Model -> /tmp/jf-artifacts/bin/MediaBrowser.Model/release/MediaBrowser.Model.dll
+  MediaBrowser.Common -> /tmp/jf-artifacts/bin/MediaBrowser.Common/release/MediaBrowser.Common.dll
+  Emby.Naming -> /tmp/jf-artifacts/bin/Emby.Naming/release/Emby.Naming.dll
+  Jellyfin.Database.Providers.Sqlite -> /tmp/jf-artifacts/bin/Jellyfin.Database.Providers.Sqlite/release/Jellyfin.Database.Providers.Sqlite.dll
+  MediaBrowser.Controller -> /tmp/jf-artifacts/bin/MediaBrowser.Controller/release/MediaBrowser.Controller.dll
+  MediaBrowser.XbmcMetadata -> /tmp/jf-artifacts/bin/MediaBrowser.XbmcMetadata/release/MediaBrowser.XbmcMetadata.dll
+  MediaBrowser.MediaEncoding -> /tmp/jf-artifacts/bin/MediaBrowser.MediaEncoding/release/MediaBrowser.MediaEncoding.dll
+  MediaBrowser.LocalMetadata -> /tmp/jf-artifacts/bin/MediaBrowser.LocalMetadata/release/MediaBrowser.LocalMetadata.dll
+  Emby.Photos -> /tmp/jf-artifacts/bin/Emby.Photos/release/Emby.Photos.dll
+  MediaBrowser.Providers -> /tmp/jf-artifacts/bin/MediaBrowser.Providers/release/MediaBrowser.Providers.dll
+  Jellyfin.Drawing -> /tmp/jf-artifacts/bin/Jellyfin.Drawing/release/Jellyfin.Drawing.dll
+  Jellyfin.Server.Implementations -> /tmp/jf-artifacts/bin/Jellyfin.Server.Implementations/release/Jellyfin.Server.Implementations.dll
+  Jellyfin.Networking -> /tmp/jf-artifacts/bin/Jellyfin.Networking/release/Jellyfin.Networking.dll
+  Jellyfin.MediaEncoding.Hls -> /tmp/jf-artifacts/bin/Jellyfin.MediaEncoding.Hls/release/Jellyfin.MediaEncoding.Hls.dll
+  Jellyfin.LiveTv -> /tmp/jf-artifacts/bin/Jellyfin.LiveTv/release/Jellyfin.LiveTv.dll
+  Jellyfin.Drawing.Skia -> /tmp/jf-artifacts/bin/Jellyfin.Drawing.Skia/release/Jellyfin.Drawing.Skia.dll
+  Jellyfin.Api -> /tmp/jf-artifacts/bin/Jellyfin.Api/release/Jellyfin.Api.dll
+  Emby.Server.Implementations -> /tmp/jf-artifacts/bin/Emby.Server.Implementations/release/Emby.Server.Implementations.dll
+  Jellyfin.Server -> /tmp/jf-artifacts/bin/Jellyfin.Server/release/jellyfin.dll
+  Jellyfin.Server.Integration.Tests -> /tmp/jf-artifacts/bin/Jellyfin.Server.Integration.Tests/release/Jellyfin.Server.Integration.Tests.dll
+  Jellyfin.Server.Implementations.Tests -> /tmp/jf-artifacts/bin/Jellyfin.Server.Implementations.Tests/release/Jellyfin.Server.Implementations.Tests.dll
+Test run for /tmp/jf-artifacts/bin/Jellyfin.Server.Implementations.Tests/release/Jellyfin.Server.Implementations.Tests.dll (.NETCoreApp,Version=v10.0)
+VSTest version 18.0.1 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+/tmp/jf-artifacts/bin/Jellyfin.Server.Implementations.Tests/release/Jellyfin.Server.Implementations.Tests.dll
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 10.0.2)
+[xUnit.net 00:00:00.16]   Discovering: Jellyfin.Server.Implementations.Tests
+[xUnit.net 00:00:00.67]   Discovered:  Jellyfin.Server.Implementations.Tests
+[xUnit.net 00:00:00.88]   Starting:    Jellyfin.Server.Implementations.Tests
+[xUnit.net 00:00:02.77]     Jellyfin.Server.Implementations.Tests.FullSystemBackup.BackupServiceTests.RestoreBackupAsync_WhenHistoryRowMissing_LeavesConfigAndDatabaseUntouched [FAIL]
+[xUnit.net 00:00:02.77]       Assert.Contains() Failure: Sub-string not found
+[xUnit.net 00:00:02.77]       String:    "<ServerConfiguration><ServerName>BackupBox</Server"···
+[xUnit.net 00:00:02.77]       Not found: "LiveBox"
+[xUnit.net 00:00:02.77]       Stack Trace:
+[xUnit.net 00:00:02.78]         /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/FullSystemBackup/BackupServiceTests.cs(135,0): at Jellyfin.Server.Implementations.Tests.FullSystemBackup.BackupServiceTests.RestoreBackupAsync_WhenHistoryRowMissing_LeavesConfigAndDatabaseUntouched()
+[xUnit.net 00:00:02.78]         --- End of stack trace from previous location ---
+  Failed Jellyfin.Server.Implementations.Tests.FullSystemBackup.BackupServiceTests.RestoreBackupAsync_WhenHistoryRowMissing_LeavesConfigAndDatabaseUntouched [1 s]
+  Error Message:
+   Assert.Contains() Failure: Sub-string not found
+String:    "<ServerConfiguration><ServerName>BackupBox</Server"···
+Not found: "LiveBox"
+  Stack Trace:
+     at Jellyfin.Server.Implementations.Tests.FullSystemBackup.BackupServiceTests.RestoreBackupAsync_WhenHistoryRowMissing_LeavesConfigAndDatabaseUntouched() in /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/FullSystemBackup/BackupServiceTests.cs:line 135
+--- End of stack trace from previous location ---
+[xUnit.net 00:00:03.05]     Jellyfin.Server.Implementations.Tests.FullSystemBackup.BackupServiceTests.RestoreBackupAsync_WhenBaseItemsTruncated_PreservesLiveConfigAndDatabase [FAIL]
+[xUnit.net 00:00:03.05]       Assert.Equal() Failure: Collections differ
+[xUnit.net 00:00:03.05]                  ↓ (pos 0)
+[xUnit.net 00:00:03.05]       Expected: ["live_admin"]
+[xUnit.net 00:00:03.05]       Actual:   []
+[xUnit.net 00:00:03.05]       Stack Trace:
+[xUnit.net 00:00:03.05]         /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/FullSystemBackup/BackupServiceTests.cs(154,0): at Jellyfin.Server.Implementations.Tests.FullSystemBackup.BackupServiceTests.RestoreBackupAsync_WhenBaseItemsTruncated_PreservesLiveConfigAndDatabase()
+[xUnit.net 00:00:03.05]         /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/FullSystemBackup/BackupServiceTests.cs(156,0): at Jellyfin.Server.Implementations.Tests.FullSystemBackup.BackupServiceTests.RestoreBackupAsync_WhenBaseItemsTruncated_PreservesLiveConfigAndDatabase()
+[xUnit.net 00:00:03.05]         --- End of stack trace from previous location ---
+[xUnit.net 00:00:03.14]     Jellyfin.Server.Implementations.Tests.FullSystemBackup.BackupServiceTests.RestoreBackupAsync_WhenBaseItemsOmittedWithDependentRows_RollsBackDatabaseAndPreservesLiveConfig [FAIL]
+[xUnit.net 00:00:03.14]       Assert.Equal() Failure: Collections differ
+[xUnit.net 00:00:03.14]                  ↓ (pos 0)
+[xUnit.net 00:00:03.14]       Expected: ["live_admin"]
+[xUnit.net 00:00:03.14]       Actual:   []
+[xUnit.net 00:00:03.14]       Stack Trace:
+[xUnit.net 00:00:03.14]         /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/FullSystemBackup/BackupServiceTests.cs(172,0): at Jellyfin.Server.Implementations.Tests.FullSystemBackup.BackupServiceTests.RestoreBackupAsync_WhenBaseItemsOmittedWithDependentRows_RollsBackDatabaseAndPreservesLiveConfig()
+[xUnit.net 00:00:03.14]         /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/FullSystemBackup/BackupServiceTests.cs(174,0): at Jellyfin.Server.Implementations.Tests.FullSystemBackup.BackupServiceTests.RestoreBackupAsync_WhenBaseItemsOmittedWithDependentRows_RollsBackDatabaseAndPreservesLiveConfig()
+[xUnit.net 00:00:03.14]         --- End of stack trace from previous location ---
+[xUnit.net 00:00:03.16]   Finished:    Jellyfin.Server.Implementations.Tests (ID = '4ba1102e05990a94d6fc10ba19989ecd28e032e03ac21c4f636d08714800aab9')
+  Passed Jellyfin.Server.Implementations.Tests.FullSystemBackup.BackupServiceTests.RestoreBackupAsync_WhenArchiveValid_ReplacesConfigAndDatabaseAtomically [179 ms]
+  Failed Jellyfin.Server.Implementations.Tests.FullSystemBackup.BackupServiceTests.RestoreBackupAsync_WhenBaseItemsTruncated_PreservesLiveConfigAndDatabase [73 ms]
+  Error Message:
+   Assert.Equal() Failure: Collections differ
+           ↓ (pos 0)
+Expected: ["live_admin"]
+Actual:   []
+  Stack Trace:
+     at Jellyfin.Server.Implementations.Tests.FullSystemBackup.BackupServiceTests.RestoreBackupAsync_WhenBaseItemsTruncated_PreservesLiveConfigAndDatabase() in /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/FullSystemBackup/BackupServiceTests.cs:line 154
+   at Jellyfin.Server.Implementations.Tests.FullSystemBackup.BackupServiceTests.RestoreBackupAsync_WhenBaseItemsTruncated_PreservesLiveConfigAndDatabase() in /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/FullSystemBackup/BackupServiceTests.cs:line 156
+--- End of stack trace from previous location ---
+  Failed Jellyfin.Server.Implementations.Tests.FullSystemBackup.BackupServiceTests.RestoreBackupAsync_WhenBaseItemsOmittedWithDependentRows_RollsBackDatabaseAndPreservesLiveConfig [91 ms]
+  Error Message:
+   Assert.Equal() Failure: Collections differ
+           ↓ (pos 0)
+Expected: ["live_admin"]
+Actual:   []
+  Stack Trace:
+     at Jellyfin.Server.Implementations.Tests.FullSystemBackup.BackupServiceTests.RestoreBackupAsync_WhenBaseItemsOmittedWithDependentRows_RollsBackDatabaseAndPreservesLiveConfig() in /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/FullSystemBackup/BackupServiceTests.cs:line 172
+   at Jellyfin.Server.Implementations.Tests.FullSystemBackup.BackupServiceTests.RestoreBackupAsync_WhenBaseItemsOmittedWithDependentRows_RollsBackDatabaseAndPreservesLiveConfig() in /media/jazzbanan/Kakao/Git/sq-eksamen-pbsw-f26/jellyfin/tests/Jellyfin.Server.Implementations.Tests/FullSystemBackup/BackupServiceTests.cs:line 174
+--- End of stack trace from previous location ---
+
+Test Run Failed.
+Total tests: 4
+     Passed: 1
+     Failed: 3
+ Total time: 3.6062 Seconds
