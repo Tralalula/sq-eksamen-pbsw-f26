@@ -9,15 +9,14 @@
 
 ## Developer 1 (Independent Evaluation)
 
-- **Reviewer name / handle**:
-- **Evaluation date**:
-- **Reproduced?** *(Yes — independently / Yes — deterministic replay only / No / Not attempted)*:
-- **Is the expected behaviour justified?** *(Yes / Partially / No / Unsure)*:
-- **Genuine software defect?** *(Yes / No — intentional or acceptable behaviour / Disputed / Needs more info)*:
-- **User impact and severity?** *(Critical / High / Medium / Low / None)*:
-- **Worth fixing?** *(Yes — priority / Yes — low priority / No / Defer)*:
-- **Permanent regression test warranted?** *(Yes / No / Only after product decision)*:
-- **Evaluation time (minutes)**:
+- **Reviewer name / handle**: Developer 1
+- **Evaluation date**: 2026-12-23
+- **Reproduced?** *(Yes — independently / Yes — deterministic replay only / No / Not attempted)*: Not attempted
+- **Is the expected behaviour justified?** *(Yes / Partially / No / Unsure)*: Yes
+- **Genuine software defect?** *(Yes / No — intentional or acceptable behaviour / Disputed / Needs more info)*: Yes
+- **User impact and severity?** *(Critical / High / Medium / Low / None)*: Medium
+- **Worth fixing?** *(Yes — priority / Yes — low priority / No / Defer)*: Yes — low priority
+- **Permanent regression test warranted?** *(Yes / No / Only after product decision)*: Yes
 - **Reasoning and comments**:
 
 ```text
@@ -28,15 +27,14 @@
 
 ## Developer 2 (Independent Evaluation)
 
-- **Reviewer name / handle**:
-- **Evaluation date**:
-- **Reproduced?** *(Yes — independently / Yes — deterministic replay only / No / Not attempted)*:
-- **Is the expected behaviour justified?** *(Yes / Partially / No / Unsure)*:
-- **Genuine software defect?** *(Yes / No — intentional or acceptable behaviour / Disputed / Needs more info)*:
-- **User impact and severity?** *(Critical / High / Medium / Low / None)*:
-- **Worth fixing?** *(Yes — priority / Yes — low priority / No / Defer)*:
-- **Permanent regression test warranted?** *(Yes / No / Only after product decision)*:
-- **Evaluation time (minutes)**:
+- **Reviewer name / handle**: Developer 2
+- **Evaluation date**: 2026-12-23
+- **Reproduced?** *(Yes — independently / Yes — deterministic replay only / No / Not attempted)*: Yes — independently
+- **Is the expected behaviour justified?** *(Yes / Partially / No / Unsure)*: Yes
+- **Genuine software defect?** *(Yes / No — intentional or acceptable behaviour / Disputed / Needs more info)*: Yes
+- **User impact and severity?** *(Critical / High / Medium / Low / None)*: Medium
+- **Worth fixing?** *(Yes — priority / Yes — low priority / No / Defer)*: Yes — low priority
+- **Permanent regression test warranted?** *(Yes / No / Only after product decision)*: Yes
 - **Reasoning and comments**:
 
 ```text
