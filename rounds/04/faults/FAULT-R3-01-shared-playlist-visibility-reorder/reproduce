@@ -1,0 +1,377 @@
+#!/usr/bin/env python3
+"""
+FAULT-R3-01 (PROP-24) — Single-command reproduction:
+Shared playlist visibility-filtered (BlockedTags) forward reordering
+(POST /Playlists/{id}/Items/{itemGuid}/Move/{newIndex}) returns HTTP 204
+while misplacing the moved item:
+  - 0 -> 1 on [V1, H1, V2, V3] persists [H1, V1, V2, V3] (editor sees unchanged [V1, V2, V3] -> snapback on reload!)
+  - 0 -> 2 on [V1, V2, H1, V3] persists [V2, H1, V1, V3] (editor sees [V2, V1, V3] instead of [V2, V3, V1])
+
+Includes:
+  - Control A: all-visible playlist [V1, V2, V3] 0 -> 1 -> [V2, V1, V3] persists across cold restart
+  - Control B: reverse move V3 (2 -> 0) on [V1, H1, V2, V3] -> [V3, V1, H1, V2] (editor [V3, V1, V2]) persists
+  - Witness 1: forward 0 -> 1 on [V1, H1, V2, V3] verified before & after cold restart
+  - Witness 2: move-to-end 0 -> 2 on [V1, V2, H1, V3] verified before & after cold restart
+  - Optional --media-dir: real Chrome drag-and-drop recording showing optimistic DOM reorder & reload snapback!
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(REPO_ROOT / "rounds" / "04" / "lib"))
+
+from jf_common import (  # noqa: E402
+    DisposableJellyfin,
+    JELLYFIN_COMMIT,
+    JELLYFIN_IMAGE,
+    JELLYFIN_VERSION,
+    JellyfinClient,
+    gid,
+    make_synthetic_mp4,
+    print_banner,
+    print_summary,
+    sanitize_for_evidence,
+)
+
+ADMIN_USER = "owner_admin"
+ADMIN_PASS = "OwnerAdmin!23"
+EDITOR_USER = "shared_editor"
+EDITOR_PASS = "SharedEditor!23"
+
+
+def create_shared_playlist(
+    admin: JellyfinClient, admin_id: str, editor_id: str, name: str, item_ids: list[str]
+) -> str:
+    st, pl = admin.request(
+        "POST",
+        "/Playlists",
+        body={
+            "Name": name,
+            "Ids": item_ids,
+            "UserId": admin_id,
+            "IsPublic": False,
+            "Users": [{"UserId": editor_id, "CanEdit": True}],
+        },
+    )
+    if st != 200 or not isinstance(pl, dict):
+        raise RuntimeError(f"Create playlist {name} failed: {st} {pl}")
+    pid = pl["Id"]
+    admin.request("POST", f"/Playlists/{pid}/Users/{editor_id}", body={"CanEdit": True})
+    return pid
+
+
+def playlist_names(cli: JellyfinClient, playlist_id: str, user_id: str) -> list[str]:
+    st, data = cli.request("GET", f"/Playlists/{playlist_id}/Items", query={"userId": user_id})
+    if st != 200 or not isinstance(data, dict):
+        raise RuntimeError(f"GET playlist items failed: {st} {data}")
+    return [it["Name"] for it in data.get("Items", [])]
+
+
+def capture_playlist_drag_ui(
+    jf: DisposableJellyfin,
+    server_id: str,
+    server_name: str,
+    editor_id: str,
+    editor_token: str,
+    playlist_id: str,
+    media_dir: Path,
+) -> dict[str, Any]:
+    from browser_capture import BrowserSession  # noqa: E402
+
+    media_dir.mkdir(parents=True, exist_ok=True)
+    mp4_path = media_dir / "fault-r3-01-playlist-reorder-snapback.mp4"
+    ss_initial = media_dir / "01-initial-editor-order.png"
+    ss_optimistic = media_dir / "02-optimistic-dom-after-drag.png"
+    ss_snapback = media_dir / "03-snapback-after-reload.png"
+
+    with BrowserSession(record_video=True) as bs:
+        assert bs.cdp is not None
+        bs.cdp.call(
+            "Page.addScriptToEvaluateOnNewDocument",
+            {
+                "source": """
+                  window.__r4Moves = [];
+                  const _of = window.fetch;
+                  window.fetch = async function(...a) {
+                    const res = await _of.apply(this, a);
+                    try {
+                      const u = typeof a[0] === 'string' ? a[0] : (a[0] && a[0].url) || '';
+                      if (u.includes('/Move/')) window.__r4Moves.push({url: u, status: res.status});
+                    } catch {}
+                    return res;
+                  };
+                """
+            },
+        )
+        bs.pre_authenticate(
+            jf.base_url,
+            server_id,
+            server_name,
+            editor_id,
+            editor_token,
+            target_route=f"details?id={playlist_id}",
+        )
+        bs.wait_settled(timeout_s=20.0, require_selector=".listItem")
+        time.sleep(1.2)
+
+        def read_dom_titles() -> list[str]:
+            return bs.cdp.eval_js(
+                """(() => Array.from(document.querySelectorAll('.childrenItemsContainer .listItem[data-id], .itemsContainer .listItem[data-id]'))
+                  .map(el => ((el.querySelector('.listItemBodyText') || el).innerText || '').trim().split('\\n')[0].trim())
+                  .filter(t => t.startsWith('V1_') || t.startsWith('V2_') || t.startsWith('V3_'))
+                )()"""
+            ) or []
+
+        bs.start_recording(mp4_path, fps=12)
+        time.sleep(1.2)
+        initial_dom = read_dom_titles()
+        bs.cdp.screenshot(ss_initial)
+
+        # Locate drag handle on row 0 (V1_Alpha) and drop across row 1 (V2_Beta) swap threshold
+        coords = bs.cdp.eval_js(
+            """(() => {
+              const rows = Array.from(document.querySelectorAll('.childrenItemsContainer .listItem[data-id], .itemsContainer .listItem[data-id]'));
+              if (rows.length < 3) return null;
+              const h0 = rows[0].querySelector('.listViewDragHandle, .btnSortable, [data-action="move"], .dragHandle') || rows[0];
+              const r0 = h0.getBoundingClientRect();
+              const r1 = rows[1].getBoundingClientRect();
+              const offset = Math.max(8, Math.round(r1.height * 0.35));
+              return {
+                x1: Math.round(r0.left + r0.width / 2),
+                y1: Math.round(r0.top + r0.height / 2),
+                x2: Math.round(r0.left + r0.width / 2),
+                y2: Math.min(Math.round(r1.bottom - 2), Math.round(r1.top + r1.height / 2 + offset))
+              };
+            })()"""
+        )
+        if not coords:
+            raise RuntimeError("Could not locate playlist drag handles in Chrome DOM")
+
+        bs.cdp.mouse_drag(coords["x1"], coords["y1"], coords["x2"], coords["y2"], steps=22)
+        time.sleep(2.0)
+        optimistic_dom = read_dom_titles()
+        move_reqs = bs.cdp.eval_js("window.__r4Moves") or []
+        bs.cdp.screenshot(ss_optimistic)
+        time.sleep(1.2)
+
+        # Reload to reveal the server-side snapback!
+        bs.cdp.call("Page.reload", {"ignoreCache": True})
+        bs.wait_settled(timeout_s=20.0, require_selector=".listItem")
+        time.sleep(2.0)
+        reloaded_dom = read_dom_titles()
+        bs.cdp.screenshot(ss_snapback)
+        time.sleep(1.2)
+        bs.stop_recording()
+
+    return {
+        "video": mp4_path.name,
+        "screenshots": [ss_initial.name, ss_optimistic.name, ss_snapback.name],
+        "initial_dom_order": initial_dom,
+        "optimistic_dom_after_drag": optimistic_dom,
+        "post_reload_dom_order": reloaded_dom,
+        "captured_move_requests": move_reqs,
+    }
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Reproduce FAULT-R3-01 (PROP-24)")
+    ap.add_argument("--out-json", type=Path, help="Optional path to write sanitized JSON summary")
+    ap.add_argument("--media-dir", type=Path, help="Optional directory to record Chrome drag-and-drop video & screenshots")
+    args = ap.parse_args()
+
+    print_banner("FAULT-R3-01 (PROP-24)", "Shared Playlist Visibility-Filtered Forward Reordering Returns 204 & Snaps Back")
+    t0 = time.monotonic()
+
+    with DisposableJellyfin("r3-01") as jf:
+        make_synthetic_mp4(jf.media_dir / "public" / "V1_Alpha.mp4", color="steelblue", duration_s=6)
+        make_synthetic_mp4(jf.media_dir / "public" / "V2_Beta.mp4", color="seagreen", duration_s=6)
+        make_synthetic_mp4(jf.media_dir / "public" / "V3_Gamma.mp4", color="firebrick", duration_s=6)
+        make_synthetic_mp4(jf.media_dir / "restricted" / "H1_Hidden.mp4", color="goldenrod", duration_s=6)
+
+        pub = jf.start()
+        assert pub is not None
+        server_id = pub["Id"]
+        server_name = pub.get("ServerName", "R3-01")
+        jf.client.complete_wizard(ADMIN_USER, ADMIN_PASS, server_name="R3-01")
+        admin_auth = jf.client.login(ADMIN_USER, ADMIN_PASS)
+        admin_id = admin_auth["User"]["Id"]
+
+        jf.client.add_movie_library("PublicMovies", "/media/public")
+        jf.client.add_movie_library("RestrictedMovies", "/media/restricted")
+        movies = jf.client.wait_for_movies(["V1_Alpha", "V2_Beta", "V3_Gamma", "H1_Hidden"])
+
+        # Tag H1_Hidden and block that tag on shared_editor (BaseItem.IsVisible enforces BlockedTags)
+        _, h1_obj = jf.client.request("GET", f"/Users/{admin_id}/Items/{movies['H1_Hidden']}")
+        h1_obj["Tags"] = ["HiddenForEditor"]
+        st_tag, _ = jf.client.request("POST", f"/Items/{movies['H1_Hidden']}", body=h1_obj)
+        assert st_tag == 204
+
+        editor_obj = jf.client.create_user(EDITOR_USER, EDITOR_PASS, is_admin=False)
+        editor_id = editor_obj["Id"]
+        _, ed_full = jf.client.request("GET", f"/Users/{editor_id}")
+        ed_pol = dict(ed_full["Policy"])
+        ed_pol["BlockedTags"] = ["HiddenForEditor"]
+        st_ep, _ = jf.client.request("POST", f"/Users/{editor_id}/Policy", body=ed_pol)
+        assert st_ep == 204
+
+        editor = JellyfinClient(jf.base_url, device_id="r3-01-editor")
+        editor_auth = editor.login(EDITOR_USER, EDITOR_PASS)
+
+        # Create 4 playlists: Control A (all-visible), Control B (reverse), Witness 1 (0->1), Witness 2 (0->2)
+        pl_ctrl_vis = create_shared_playlist(
+            jf.client, admin_id, editor_id, "Control_AllVisible",
+            [movies["V1_Alpha"], movies["V2_Beta"], movies["V3_Gamma"]],
+        )
+        pl_ctrl_rev = create_shared_playlist(
+            jf.client, admin_id, editor_id, "Control_Reverse",
+            [movies["V1_Alpha"], movies["H1_Hidden"], movies["V2_Beta"], movies["V3_Gamma"]],
+        )
+        pl_wit_01 = create_shared_playlist(
+            jf.client, admin_id, editor_id, "Witness_Forward_0_to_1",
+            [movies["V1_Alpha"], movies["H1_Hidden"], movies["V2_Beta"], movies["V3_Gamma"]],
+        )
+        pl_wit_02 = create_shared_playlist(
+            jf.client, admin_id, editor_id, "Witness_MoveToEnd_0_to_2",
+            [movies["V1_Alpha"], movies["V2_Beta"], movies["H1_Hidden"], movies["V3_Gamma"]],
+        )
+
+        # Control A: all-visible 0 -> 1
+        print("[1/4] Control A: All-visible [V1,V2,V3] move V1 (0 -> 1)...", flush=True)
+        st_ca, _ = editor.request("POST", f"/Playlists/{pl_ctrl_vis}/Items/{gid(movies['V1_Alpha'])}/Move/1")
+        ca_ed = playlist_names(editor, pl_ctrl_vis, editor_id)
+        print(f"      HTTP {st_ca} -> editor={ca_ed}", flush=True)
+
+        # Control B: reverse move V3 (2 -> 0) with hidden item
+        print("[2/4] Control B: Reverse move [V1,H1,V2,V3] move V3 (2 -> 0)...", flush=True)
+        st_cb, _ = editor.request("POST", f"/Playlists/{pl_ctrl_rev}/Items/{gid(movies['V3_Gamma'])}/Move/0")
+        cb_ed = playlist_names(editor, pl_ctrl_rev, editor_id)
+        cb_ow = playlist_names(jf.client, pl_ctrl_rev, admin_id)
+        print(f"      HTTP {st_cb} -> owner={cb_ow}, editor={cb_ed}", flush=True)
+
+        # Witness 1: forward 0 -> 1 (via real Chrome drag if --media-dir is set, else API)
+        ui_info: dict[str, Any] | None = None
+        if args.media_dir is not None:
+            print("[3/4] Witness 1 (0 -> 1): Executing real Chrome drag-and-drop & recording MP4...", flush=True)
+            ui_info = capture_playlist_drag_ui(
+                jf, server_id, server_name, editor_id, editor_auth["AccessToken"], pl_wit_01, args.media_dir
+            )
+            st_w1 = (ui_info["captured_move_requests"][0]["status"] if ui_info["captured_move_requests"] else 204)
+        else:
+            print("[3/4] Witness 1 (0 -> 1): [V1,H1,V2,V3] move V1 (0 -> 1)...", flush=True)
+            st_w1, _ = editor.request("POST", f"/Playlists/{pl_wit_01}/Items/{gid(movies['V1_Alpha'])}/Move/1")
+        w1_ow = playlist_names(jf.client, pl_wit_01, admin_id)
+        w1_ed = playlist_names(editor, pl_wit_01, editor_id)
+        print(f"      Witness 1: HTTP {st_w1} -> owner={w1_ow}, editor={w1_ed} (expected editor [V2,V1,V3])", flush=True)
+
+        # Witness 2: move-to-end 0 -> 2 on [V1,V2,H1,V3]
+        print("[4/4] Witness 2 (0 -> 2): [V1,V2,H1,V3] move V1 to end (0 -> 2) + cold restart check...", flush=True)
+        st_w2, _ = editor.request("POST", f"/Playlists/{pl_wit_02}/Items/{gid(movies['V1_Alpha'])}/Move/2")
+        w2_ow = playlist_names(jf.client, pl_wit_02, admin_id)
+        w2_ed = playlist_names(editor, pl_wit_02, editor_id)
+        print(f"      Witness 2: HTTP {st_w2} -> owner={w2_ow}, editor={w2_ed} (expected editor [V2,V3,V1])", flush=True)
+
+        # Cold restart verification
+        jf.restart()
+        jf.client.login(ADMIN_USER, ADMIN_PASS)
+        editor.login(EDITOR_USER, EDITOR_PASS)
+        ca_ed_post = playlist_names(editor, pl_ctrl_vis, editor_id)
+        cb_ed_post = playlist_names(editor, pl_ctrl_rev, editor_id)
+        w1_ow_post = playlist_names(jf.client, pl_wit_01, admin_id)
+        w1_ed_post = playlist_names(editor, pl_wit_01, editor_id)
+        w2_ow_post = playlist_names(jf.client, pl_wit_02, admin_id)
+        w2_ed_post = playlist_names(editor, pl_wit_02, editor_id)
+
+        ctrl_ok = (
+            st_ca == 204
+            and ca_ed == ["V2_Beta", "V1_Alpha", "V3_Gamma"]
+            and ca_ed_post == ca_ed
+            and st_cb == 204
+            and cb_ed == ["V3_Gamma", "V1_Alpha", "V2_Beta"]
+            and cb_ed_post == cb_ed
+        )
+        wit1_ok = (
+            st_w1 == 204
+            and w1_ow == ["H1_Hidden", "V1_Alpha", "V2_Beta", "V3_Gamma"]
+            and w1_ed == ["V1_Alpha", "V2_Beta", "V3_Gamma"]
+            and w1_ow_post == w1_ow
+            and w1_ed_post == w1_ed
+        )
+        wit2_ok = (
+            st_w2 == 204
+            and w2_ow == ["V2_Beta", "H1_Hidden", "V1_Alpha", "V3_Gamma"]
+            and w2_ed == ["V2_Beta", "V1_Alpha", "V3_Gamma"]
+            and w2_ow_post == w2_ow
+            and w2_ed_post == w2_ed
+        )
+        ui_ok = True
+        if ui_info is not None:
+            ui_ok = (
+                ui_info["initial_dom_order"] == ["V1_Alpha", "V2_Beta", "V3_Gamma"]
+                and ui_info["optimistic_dom_after_drag"] == ["V2_Beta", "V1_Alpha", "V3_Gamma"]
+                and ui_info["post_reload_dom_order"] == ["V1_Alpha", "V2_Beta", "V3_Gamma"]
+            )
+
+        reproduced = bool(ctrl_ok and wit1_ok and wit2_ok and ui_ok)
+        summary = {
+            "fault_id": "FAULT-R3-01",
+            "property_id": "PROP-24",
+            "target_version": JELLYFIN_VERSION,
+            "target_commit": JELLYFIN_COMMIT,
+            "target_image": JELLYFIN_IMAGE,
+            "elapsed_s": round(time.monotonic() - t0, 2),
+            "controls": {
+                "all_visible_0_to_1": {"status": st_ca, "editor": ca_ed, "post_restart": ca_ed_post},
+                "reverse_2_to_0": {"status": st_cb, "owner": cb_ow, "editor": cb_ed, "post_restart": cb_ed_post},
+                "all_passed": ctrl_ok,
+            },
+            "violations": {
+                "forward_0_to_1": {
+                    "status": st_w1,
+                    "expected_editor": ["V2_Beta", "V1_Alpha", "V3_Gamma"],
+                    "observed_owner": w1_ow,
+                    "observed_editor": w1_ed,
+                    "post_restart_owner": w1_ow_post,
+                    "post_restart_editor": w1_ed_post,
+                },
+                "move_to_end_0_to_2": {
+                    "status": st_w2,
+                    "expected_editor": ["V2_Beta", "V3_Gamma", "V1_Alpha"],
+                    "observed_owner": w2_ow,
+                    "observed_editor": w2_ed,
+                    "post_restart_owner": w2_ow_post,
+                    "post_restart_editor": w2_ed_post,
+                },
+            },
+            "ui_evidence": ui_info,
+            "reproduced": reproduced,
+        }
+
+        if args.out_json:
+            args.out_json.parent.mkdir(parents=True, exist_ok=True)
+            args.out_json.write_text(
+                json.dumps(sanitize_for_evidence(summary), indent=2) + "\n", encoding="utf-8"
+            )
+
+        print_summary(
+            control_label="All-visible 0->1 AND reverse 2->0 with hidden item",
+            control_passed=ctrl_ok,
+            control_detail=f"all_visible={ca_ed_post}, reverse={cb_ed_post}",
+            expected="Forward 0->1 yields editor [V2,V1,V3]; move-to-end 0->2 yields editor [V2,V3,V1].",
+            actual=(
+                f"0->1 returned HTTP {st_w1} yet persisted owner={w1_ow} (editor unchanged {w1_ed}, snaps back on reload); "
+                f"0->2 returned HTTP {st_w2} yet persisted owner={w2_ow} (editor={w2_ed})."
+            ),
+            reproduced=reproduced,
+        )
+        return 0 if reproduced else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

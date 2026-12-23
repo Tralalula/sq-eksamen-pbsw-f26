@@ -1,0 +1,51 @@
+{
+  "fault_id": "FAULT-R3-03",
+  "property_id": "PROP-11",
+  "target_version": "12.4.0",
+  "target_commit": "83d0d0e7f76e23e2e085c8ff67d28b772d35967d",
+  "target_image": "jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771",
+  "elapsed_s": 120.45,
+  "controls": {
+    "no_add_sortname_pre_db": "SortName",
+    "no_add_sortname_post_db": "SortName",
+    "no_add_sortname_post_restart_api": "SortName",
+    "prop11_sqlite_linked_children_count_for_4_ids_with_dup": 3,
+    "all_passed": true
+  },
+  "violations": {
+    "sortname_add_arm": {
+      "pre_db": "SortName",
+      "pre_xml": "SortName",
+      "post_db": "PremiereDate",
+      "post_xml": "PremiereDate",
+      "post_restart_api": "PremiereDate"
+    },
+    "default_add_arm": {
+      "pre_db": "Default",
+      "post_db": "PremiereDate",
+      "post_restart_api": "PremiereDate"
+    }
+  },
+  "ui_evidence": {
+    "video": "fault-r3-03-boxset-displayorder-reset.mp4",
+    "screenshots": [
+      "01-collection-sortname-order-initial.png",
+      "02-collection-reverted-to-premieredate.png",
+      "03-edit-metadata-shows-release-date.png"
+    ],
+    "cards_initial_sortname": [
+      "Alpha",
+      "Zeta"
+    ],
+    "cards_after_add_reload": [
+      "Zeta",
+      "Middle",
+      "Alpha"
+    ],
+    "edit_metadata_display_order": {
+      "value": "PremiereDate",
+      "text": "Release date"
+    }
+  },
+  "reproduced": true
+}

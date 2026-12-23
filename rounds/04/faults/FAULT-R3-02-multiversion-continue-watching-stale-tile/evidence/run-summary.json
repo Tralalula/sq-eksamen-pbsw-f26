@@ -1,0 +1,88 @@
+{
+  "fault_id": "FAULT-R3-02",
+  "property_id": "PROP-07",
+  "target_version": "12.4.0",
+  "target_commit": "83d0d0e7f76e23e2e085c8ff67d28b772d35967d",
+  "target_image": "jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771",
+  "elapsed_s": 143.08,
+  "primary_version": "Solaris_UHD",
+  "alternate_version": "Solaris_HD",
+  "controls": {
+    "single_version_cleared": true,
+    "direct_primary_completion_cleared": true,
+    "dto_single_vs_batch_parity_holds": true,
+    "all_passed": true
+  },
+  "observations": {
+    "resume_before": [
+      "ControlMovie_Single",
+      "Solaris_UHD"
+    ],
+    "resume_after_alt_completion": [
+      "Solaris_UHD"
+    ],
+    "resume_after_cold_restart": [
+      "Solaris_UHD"
+    ],
+    "resume_after_direct_primary_completion": [],
+    "single_dto": {
+      "Played": true,
+      "PlaybackPositionTicks": 0,
+      "PlayedPercentage": null
+    },
+    "batch_dto": {
+      "Played": true,
+      "PlaybackPositionTicks": 0,
+      "PlayedPercentage": null
+    }
+  },
+  "ui_evidence": {
+    "video": "fault-r3-02-continue-watching-completed-tile.mp4",
+    "screenshots": [
+      "01-continue-watching-both-in-progress.png",
+      "02-stale-played-checkmark-in-continue-watching.png",
+      "03-persists-after-reload.png"
+    ],
+    "dom_before_completion": {
+      "foundSection": true,
+      "tiles": [
+        {
+          "title": "ControlMovie_Single",
+          "hasPlayedCheckmark": false,
+          "hasProgressBar": true
+        },
+        {
+          "title": "Solaris_UHD",
+          "hasPlayedCheckmark": false,
+          "hasProgressBar": true
+        }
+      ]
+    },
+    "dom_after_completion": {
+      "foundSection": true,
+      "tiles": [
+        {
+          "title": "ControlMovie_Single",
+          "hasPlayedCheckmark": false,
+          "hasProgressBar": true
+        },
+        {
+          "title": "Solaris_UHD",
+          "hasPlayedCheckmark": false,
+          "hasProgressBar": true
+        }
+      ]
+    },
+    "dom_after_second_reload": {
+      "foundSection": true,
+      "tiles": [
+        {
+          "title": "Solaris_UHD",
+          "hasPlayedCheckmark": true,
+          "hasProgressBar": false
+        }
+      ]
+    }
+  },
+  "reproduced": true
+}

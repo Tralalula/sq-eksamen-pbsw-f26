@@ -1,0 +1,135 @@
+{
+  "fault_id": "FAULT-R3-01",
+  "property_id": "PROP-24",
+  "target_version": "12.4.0",
+  "target_commit": "83d0d0e7f76e23e2e085c8ff67d28b772d35967d",
+  "target_image": "jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771",
+  "elapsed_s": 114.39,
+  "controls": {
+    "all_visible_0_to_1": {
+      "status": 204,
+      "editor": [
+        "V2_Beta",
+        "V1_Alpha",
+        "V3_Gamma"
+      ],
+      "post_restart": [
+        "V2_Beta",
+        "V1_Alpha",
+        "V3_Gamma"
+      ]
+    },
+    "reverse_2_to_0": {
+      "status": 204,
+      "owner": [
+        "V3_Gamma",
+        "V1_Alpha",
+        "H1_Hidden",
+        "V2_Beta"
+      ],
+      "editor": [
+        "V3_Gamma",
+        "V1_Alpha",
+        "V2_Beta"
+      ],
+      "post_restart": [
+        "V3_Gamma",
+        "V1_Alpha",
+        "V2_Beta"
+      ]
+    },
+    "all_passed": true
+  },
+  "violations": {
+    "forward_0_to_1": {
+      "status": 204,
+      "expected_editor": [
+        "V2_Beta",
+        "V1_Alpha",
+        "V3_Gamma"
+      ],
+      "observed_owner": [
+        "H1_Hidden",
+        "V1_Alpha",
+        "V2_Beta",
+        "V3_Gamma"
+      ],
+      "observed_editor": [
+        "V1_Alpha",
+        "V2_Beta",
+        "V3_Gamma"
+      ],
+      "post_restart_owner": [
+        "H1_Hidden",
+        "V1_Alpha",
+        "V2_Beta",
+        "V3_Gamma"
+      ],
+      "post_restart_editor": [
+        "V1_Alpha",
+        "V2_Beta",
+        "V3_Gamma"
+      ]
+    },
+    "move_to_end_0_to_2": {
+      "status": 204,
+      "expected_editor": [
+        "V2_Beta",
+        "V3_Gamma",
+        "V1_Alpha"
+      ],
+      "observed_owner": [
+        "V2_Beta",
+        "H1_Hidden",
+        "V1_Alpha",
+        "V3_Gamma"
+      ],
+      "observed_editor": [
+        "V2_Beta",
+        "V1_Alpha",
+        "V3_Gamma"
+      ],
+      "post_restart_owner": [
+        "V2_Beta",
+        "H1_Hidden",
+        "V1_Alpha",
+        "V3_Gamma"
+      ],
+      "post_restart_editor": [
+        "V2_Beta",
+        "V1_Alpha",
+        "V3_Gamma"
+      ]
+    }
+  },
+  "ui_evidence": {
+    "video": "fault-r3-01-playlist-reorder-snapback.mp4",
+    "screenshots": [
+      "01-initial-editor-order.png",
+      "02-optimistic-dom-after-drag.png",
+      "03-snapback-after-reload.png"
+    ],
+    "initial_dom_order": [
+      "V1_Alpha",
+      "V2_Beta",
+      "V3_Gamma"
+    ],
+    "optimistic_dom_after_drag": [
+      "V2_Beta",
+      "V1_Alpha",
+      "V3_Gamma"
+    ],
+    "post_reload_dom_order": [
+      "V1_Alpha",
+      "V2_Beta",
+      "V3_Gamma"
+    ],
+    "captured_move_requests": [
+      {
+        "url": "http://127.0.0.1:47923/Playlists/613d428080b43f53663531e65d18ef3b/Items/04b2b4947bcae0d0718ca3c5bf8d5249/Move/1",
+        "status": 204
+      }
+    ]
+  },
+  "reproduced": true
+}

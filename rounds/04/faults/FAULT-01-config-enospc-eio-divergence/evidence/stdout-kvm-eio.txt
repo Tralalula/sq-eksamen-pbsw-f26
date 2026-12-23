@@ -1,0 +1,60 @@
+
+==============================================================================
+FAULT-01 (PROP-30): Config ENOSPC Truncation, Live Memory/Disk Divergence & Settings Reset
+Target: Jellyfin 12.4.0 (jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771)
+==============================================================================
+
+[KVM] Dispatching isolated dm-flakey error_writes arm to offline NixOS KVM guest on $SCALEWAY_IP...
+{
+  "boot": "b7ab7136-5457-4dca-9918-8de65e371c81",
+  "kernel": "6.18.68",
+  "links": [
+    "docker0",
+    "lo"
+  ],
+  "status": "ok",
+  "loaded_id": "sha256:995797bf87597b4247190e0034827f7887b34e75a4f603374591eab4f44172cb",
+  "baseline": {
+    "post_status": 204,
+    "mount_opts": [
+      "/dev/mapper/jf_r4_f01 /tmp/f01_eio/mnt ext4 rw,relatime 0 0"
+    ],
+    "xml": {
+      "exists": true,
+      "size": 6931,
+      "valid_xml": true,
+      "ServerName": "Sentinel-DirectEIO-Baseline",
+      "LibraryScanFanoutConcurrency": "3",
+      "IsStartupWizardCompleted": "true"
+    }
+  },
+  "during_error_writes": {
+    "post_status": 204,
+    "mount_opts": [
+      "/dev/mapper/jf_r4_f01 /tmp/f01_eio/mnt ext4 rw,relatime 0 0"
+    ],
+    "live_ServerName": "Sentinel-DirectEIO-AttemptedUpdate",
+    "live_Fanout": 7
+  },
+  "post_remount_xml_before_boot": {
+    "exists": true,
+    "size": 6931,
+    "valid_xml": true,
+    "ServerName": "Sentinel-DirectEIO-Baseline",
+    "LibraryScanFanoutConcurrency": "3",
+    "IsStartupWizardCompleted": "true"
+  },
+  "after_reboot": {
+    "ServerName": "Sentinel-DirectEIO-Baseline",
+    "LibraryScanFanoutConcurrency": 3,
+    "xml": {
+      "exists": true,
+      "size": 6931,
+      "valid_xml": true,
+      "ServerName": "Sentinel-DirectEIO-Baseline",
+      "LibraryScanFanoutConcurrency": "3",
+      "IsStartupWizardCompleted": "true"
+    }
+  },
+  "reproduced_silent_204_loss": true
+}

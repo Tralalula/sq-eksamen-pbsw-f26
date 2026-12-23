@@ -1,0 +1,113 @@
+{
+  "fault_id": "FAULT-03",
+  "property_id": "PROP-17",
+  "target_version": "12.4.0",
+  "target_commit": "83d0d0e7f76e23e2e085c8ff67d28b772d35967d",
+  "target_image": "jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771",
+  "elapsed_s": 201.42,
+  "control_sequential": {
+    "passed": true,
+    "duplicate_groups": 0,
+    "seq_u_1_batch_read": {
+      "status": 200,
+      "Played": false,
+      "IsFavorite": false,
+      "PlaybackPositionTicks": 0,
+      "PlayedPercentage": null
+    }
+  },
+  "concurrent_race": {
+    "concurrency": 12,
+    "http_statuses": [
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200,
+      200
+    ],
+    "sqlite_collisions": [
+      {
+        "InternalId": 2,
+        "cnt": 9,
+        "names": "race_u_5,race_u_11,race_u_7,race_u_9,race_u_8,race_u_4,race_u_0,race_u_1,race_u_3"
+      },
+      {
+        "InternalId": 3,
+        "cnt": 3,
+        "names": "race_u_6,race_u_10,race_u_2"
+      }
+    ],
+    "colliding_pair": [
+      "race_u_5",
+      "race_u_11"
+    ],
+    "shared_internal_id": 2
+  },
+  "isolation_checks": {
+    "warm_b_batch_leaked": {
+      "status": 200,
+      "Played": true,
+      "IsFavorite": true,
+      "PlaybackPositionTicks": 123456789,
+      "PlayedPercentage": 41.152263
+    },
+    "warm_b_single_clean": {
+      "status": 200,
+      "Played": false,
+      "IsFavorite": false,
+      "PlaybackPositionTicks": 0
+    },
+    "sqlite_userdata_rows": [
+      {
+        "Username": "race_u_5",
+        "Played": 1,
+        "IsFavorite": 1,
+        "PlaybackPositionTicks": 123456789
+      }
+    ],
+    "cold_restart_1_b_first_clean": {
+      "status": 200,
+      "Played": false,
+      "IsFavorite": false,
+      "PlaybackPositionTicks": 0,
+      "PlayedPercentage": null
+    },
+    "cold_restart_2_a_first_recontaminated_b": {
+      "status": 200,
+      "Played": true,
+      "IsFavorite": true,
+      "PlaybackPositionTicks": 123456789,
+      "PlayedPercentage": 41.152263
+    }
+  },
+  "ui_evidence": {
+    "video": "fault03-cross-user-cache-leak.mp4",
+    "screenshots": [
+      "01-user-b-clean-before-a-writes.png",
+      "02-user-b-leaked-a-favorite-played.png",
+      "03-user-b-single-item-clean-contrast.png"
+    ],
+    "pre_dom": {
+      "cards": 1,
+      "playedBadges": 0,
+      "favActive": 0,
+      "text": "F03-Race\nFavourites\nMovies\nMovies\n1\nPlay All\n#\nA\nB\nC\nD\nE\nF\nG\nH\nI\nJ\nK\nL\nM\nN\nO\nP\nQ\nR\nS\nT\nU\nV\nW\nX\nY\nZ\nmovie\nSolaris_Episode"
+    },
+    "leaked_dom": {
+      "href": "http://127.0.0.1:46209/web/index.html?refresh=2#/movies?topParentId=f137a2dd21bbc1b99aa5c0f6bf02a805",
+      "cards": 1,
+      "playedBadges": 1,
+      "progressBars": 0,
+      "hasCheckIcon": true,
+      "text": "F03-Race\nFavourites\nMovies\nMovies\n1\nPlay All\n#\nA\nB\nC\nD\nE\nF\nG\nH\nI\nJ\nK\nL\nM\nN\nO\nP\nQ\nR\nS\nT\nU\nV\nW\nX\nY\nZ\nmovie\nSolaris_Episode"
+    }
+  },
+  "reproduced": true
+}

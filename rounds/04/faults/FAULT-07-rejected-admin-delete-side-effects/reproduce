@@ -1,0 +1,402 @@
+#!/usr/bin/env python3
+"""
+FAULT-07 + FAULT-R3-04 (PROP-03) — Single-command reproduction:
+Rejected DELETE /Users/{soleAdminId} executes RevokeUserTokens and
+PlaylistManager.RemovePlaylistsAsync BEFORE UserManager.DeleteUserAsync checks
+the last-user (HTTP 500) and last-admin (HTTP 400) guards, revoking the sole
+admin's active session, permanently deleting their private playlists in SQLite,
+and exposing an active Delete action directly in the shipped Web UI (#/dashboard/users).
+
+Includes:
+  - Control (adminCount == 2): deleting expendable admin2 -> HTTP 204, admin1 intact
+  - Stratum 1 (userCount == 1): DELETE sole admin -> HTTP 500, token 401, playlist gone in SQLite
+  - Stratum 2 (adminCount == 1, userCount == 2): DELETE sole admin -> HTTP 400, token 401, playlist gone
+  - Optional --media-dir: real Chrome Web UI capture of #/dashboard/users -> Delete -> #/login ejection
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(REPO_ROOT / "rounds" / "04" / "lib"))
+
+from jf_common import (  # noqa: E402
+    DisposableJellyfin,
+    JELLYFIN_COMMIT,
+    JELLYFIN_IMAGE,
+    JELLYFIN_VERSION,
+    JellyfinClient,
+    db_query,
+    gid,
+    make_synthetic_mp4,
+    print_banner,
+    print_summary,
+    sanitize_for_evidence,
+)
+
+ADMIN_USER = "admin"
+ADMIN_PASS = "ReproAdmin!23"
+OTHER_PASS = "ReproUser!23"
+
+
+def playlist_exists_in_db(config_dir: Path, playlist_name: str) -> bool:
+    rows = db_query(
+        config_dir,
+        "SELECT Id, Name FROM BaseItems WHERE Name = ? AND Type LIKE '%Playlist%'",
+        (playlist_name,),
+    )
+    return len(rows) > 0
+
+
+def run_stratum_user_count_1() -> dict[str, Any]:
+    print("[1/3] Stratum 1 (isolated userCount == 1 -> InvalidOperationException HTTP 500)...", flush=True)
+    with DisposableJellyfin("f07-u1") as jf:
+        make_synthetic_mp4(jf.media_dir / "Track1.mp4", color="navy", duration_s=5)
+        jf.start()
+        jf.client.complete_wizard(ADMIN_USER, ADMIN_PASS, server_name="F07-U1")
+        auth = jf.client.login(ADMIN_USER, ADMIN_PASS)
+        admin_id = auth["User"]["Id"]
+        old_token = auth["AccessToken"]
+
+        jf.client.add_movie_library("Movies", "/media")
+        movies = jf.client.wait_for_movies(["Track1"])
+
+        st_pl, pl = jf.client.request(
+            "POST",
+            "/Playlists",
+            body={"Name": "SoleUserSecretMix", "Ids": [movies["Track1"]], "UserId": admin_id, "IsPublic": False},
+        )
+        assert st_pl == 200
+        pl_id = pl["Id"]
+        # Wait briefly so PlaylistManager indexes the newly created playlist before DELETE
+        time.sleep(2.5)
+        pre_db = playlist_exists_in_db(jf.config_dir, "SoleUserSecretMix")
+
+        # Attempt self-delete of sole user
+        st_del, _ = jf.client.request("DELETE", f"/Users/{admin_id}")
+        st_old_me, _ = jf.client.request("GET", "/Users/Me", token_override=old_token)
+
+        # Fresh re-login to prove admin survives while playlist is durably deleted
+        fresh = JellyfinClient(jf.base_url, device_id="f07-u1-relogin")
+        fresh.login(ADMIN_USER, ADMIN_PASS)
+        st_pl_after, _ = fresh.request("GET", f"/Playlists/{pl_id}/Items", query={"userId": admin_id})
+        post_db = playlist_exists_in_db(jf.config_dir, "SoleUserSecretMix")
+
+        print(
+            f"      userCount==1: DELETE={st_del}, old_token /Users/Me={st_old_me}, "
+            f"relogin_ok=True, playlist pre_db={pre_db} -> post_db={post_db}, post_api={st_pl_after}",
+            flush=True,
+        )
+        return {
+            "delete_status": st_del,
+            "old_token_me_status": st_old_me,
+            "relogin_ok": True,
+            "playlist_in_db_before": pre_db,
+            "playlist_in_db_after": post_db,
+            "playlist_api_after_relogin": st_pl_after,
+            "confirmed": st_del == 500 and st_old_me == 401 and pre_db and not post_db and st_pl_after == 404,
+        }
+
+
+def run_control_two_admins() -> dict[str, Any]:
+    print("[2/3] Control (adminCount == 2: delete expendable admin2 -> HTTP 204, admin1 intact)...", flush=True)
+    with DisposableJellyfin("f07-ctrl") as jf:
+        jf.start()
+        jf.client.complete_wizard(ADMIN_USER, ADMIN_PASS, server_name="F07-Ctrl")
+        jf.client.login(ADMIN_USER, ADMIN_PASS)
+        admin2 = jf.client.create_user("admin2", OTHER_PASS, is_admin=True)
+        st_del, _ = jf.client.request("DELETE", f"/Users/{admin2['Id']}")
+        st_me, _ = jf.client.request("GET", "/Users/Me")
+        st_u2, _ = jf.client.request("GET", f"/Users/{admin2['Id']}")
+        passed = st_del == 204 and st_me == 200 and st_u2 == 404
+        print(f"      adminCount==2 control: DELETE={st_del}, admin1 /Users/Me={st_me}, admin2 GET={st_u2}", flush=True)
+        return {
+            "delete_status": st_del,
+            "admin1_me_status": st_me,
+            "deleted_user_get_status": st_u2,
+            "passed": passed,
+        }
+
+
+def run_stratum_2_and_optional_ui(media_dir: Path | None) -> dict[str, Any]:
+    print("[3/3] Stratum 2 (adminCount == 1, userCount == 2 -> ArgumentException HTTP 400 + Web UI)...", flush=True)
+    with DisposableJellyfin("f07-u2") as jf:
+        make_synthetic_mp4(jf.media_dir / "V1_Alpha.mp4", color="steelblue", duration_s=5)
+        make_synthetic_mp4(jf.media_dir / "V2_Beta.mp4", color="seagreen", duration_s=5)
+        pub = jf.start()
+        assert pub is not None
+        server_id = pub["Id"]
+        server_name = pub.get("ServerName", "F07-U2")
+        jf.client.complete_wizard(ADMIN_USER, ADMIN_PASS, server_name="F07-U2")
+        auth = jf.client.login(ADMIN_USER, ADMIN_PASS)
+        admin_id = auth["User"]["Id"]
+        old_token = auth["AccessToken"]
+
+        jf.client.add_movie_library("Movies", "/media")
+        movies = jf.client.wait_for_movies(["V1_Alpha", "V2_Beta"])
+        jf.client.create_user("viewer", OTHER_PASS, is_admin=False)
+
+        st_pl, pl = jf.client.request(
+            "POST",
+            "/Playlists",
+            body={
+                "Name": "AdminWeekendMix",
+                "Ids": [movies["V1_Alpha"], movies["V2_Beta"]],
+                "UserId": admin_id,
+                "IsPublic": False,
+            },
+        )
+        assert st_pl == 200
+        pl_id = pl["Id"]
+        pre_db = playlist_exists_in_db(jf.config_dir, "AdminWeekendMix")
+
+        ui_info: dict[str, Any] | None = None
+        delete_status: int | None = None
+
+        if media_dir is not None:
+            from browser_capture import BrowserSession  # noqa: E402
+
+            media_dir.mkdir(parents=True, exist_ok=True)
+            mp4_path = media_dir / "fault07-sole-admin-delete-ejection.mp4"
+            ss_initial = media_dir / "01-dashboard-users-initial.png"
+            ss_menu = media_dir / "02-sole-admin-delete-menu-open.png"
+            ss_confirm = media_dir / "03-confirm-delete-dialog.png"
+            ss_ejected = media_dir / "04-forced-login-ejection.png"
+
+            with BrowserSession(record_video=True) as bs:
+                assert bs.cdp is not None
+                # Intercept fetch status for DELETE /Users/
+                bs.cdp.call(
+                    "Page.addScriptToEvaluateOnNewDocument",
+                    {
+                        "source": """
+                          window.__r4DelStatus = null;
+                          const _of = window.fetch;
+                          window.fetch = async function(...a) {
+                            const res = await _of.apply(this, a);
+                            try {
+                              const u = typeof a[0] === 'string' ? a[0] : (a[0] && a[0].url) || '';
+                              const m = (a[1] && a[1].method) || (a[0] && a[0].method) || 'GET';
+                              if (m.toUpperCase() === 'DELETE' && u.includes('/Users/')) {
+                                window.__r4DelStatus = res.status;
+                              }
+                            } catch {}
+                            return res;
+                          };
+                          const _xo = XMLHttpRequest.prototype.open;
+                          const _xs = XMLHttpRequest.prototype.send;
+                          XMLHttpRequest.prototype.open = function(m, u, ...rest) {
+                            this.__r4M = m; this.__r4U = String(u || '');
+                            return _xo.call(this, m, u, ...rest);
+                          };
+                          XMLHttpRequest.prototype.send = function(...a) {
+                            this.addEventListener('loadend', () => {
+                              if ((this.__r4M || '').toUpperCase() === 'DELETE' && (this.__r4U || '').includes('/Users/')) {
+                                window.__r4DelStatus = this.status;
+                              }
+                            });
+                            return _xs.apply(this, a);
+                          };
+                        """
+                    },
+                )
+                bs.pre_authenticate(
+                    jf.base_url,
+                    server_id,
+                    server_name,
+                    admin_id,
+                    old_token,
+                    target_route="dashboard/users",
+                )
+                bs.wait_settled(timeout_s=20.0, require_selector=".card")
+                time.sleep(1.2)
+                bs.start_recording(mp4_path, fps=12)
+                time.sleep(1.2)
+                bs.cdp.screenshot(ss_initial)
+
+                # Click the '...' menu button on the 'admin' user card
+                menu_pt = bs.cdp.eval_js(
+                    """(() => {
+                      const cards = Array.from(document.querySelectorAll('.card'));
+                      for (const c of cards) {
+                        const txt = (c.innerText || '').toLowerCase();
+                        if (txt.includes('admin') && !txt.includes('viewer')) {
+                          const btn = c.querySelector('.btnUserMenu, button[aria-label*="More"], .cardOverlayButton-br, button');
+                          if (btn) {
+                            const r = btn.getBoundingClientRect();
+                            return {x: r.left + r.width/2, y: r.top + r.height/2};
+                          }
+                        }
+                      }
+                      return null;
+                    })()"""
+                )
+                if not menu_pt:
+                    raise RuntimeError("Could not find admin card menu button in #/dashboard/users")
+                bs.cdp.mouse_click(menu_pt["x"], menu_pt["y"])
+                time.sleep(1.0)
+                bs.cdp.screenshot(ss_menu)
+
+                # Click 'Delete' inside the opened action sheet
+                del_pt = bs.cdp.eval_js(
+                    """(() => {
+                      const items = Array.from(document.querySelectorAll('.actionSheetMenuItem, .listItem, button, [role="menuitem"]'));
+                      for (const el of items) {
+                        const t = (el.innerText || '').trim().toLowerCase();
+                        if (t === 'delete') {
+                          const r = el.getBoundingClientRect();
+                          if (r.width > 0 && r.height > 0) return {x: r.left + r.width/2, y: r.top + r.height/2};
+                        }
+                      }
+                      return null;
+                    })()"""
+                )
+                if not del_pt:
+                    raise RuntimeError("Active 'Delete' menu item not found on sole admin card")
+                bs.cdp.mouse_click(del_pt["x"], del_pt["y"])
+                time.sleep(1.0)
+                bs.cdp.screenshot(ss_confirm)
+
+                # Confirm Delete modal
+                confirm_pt = bs.cdp.eval_js(
+                    """(() => {
+                      const btns = Array.from(document.querySelectorAll('.dialog button, .confirmDialog button, button.btnConfirm, button[data-id="ok"], button'));
+                      for (const b of btns) {
+                        const t = (b.innerText || '').trim().toLowerCase();
+                        if (t === 'delete' || t === 'ok' || t === 'confirm') {
+                          const r = b.getBoundingClientRect();
+                          if (r.width > 0 && r.height > 0 && r.top > 100) return {x: r.left + r.width/2, y: r.top + r.height/2};
+                        }
+                      }
+                      return null;
+                    })()"""
+                )
+                if not confirm_pt:
+                    raise RuntimeError("Confirm Delete button not found")
+                bs.cdp.mouse_click(confirm_pt["x"], confirm_pt["y"])
+                time.sleep(2.5)
+                delete_status = bs.cdp.eval_js("window.__r4DelStatus")
+
+                # Trigger next authenticated navigation / reload -> forced ejection to #/login!
+                bs.cdp.call("Page.reload", {"ignoreCache": True})
+                final_state = {"hash": "", "onLogin": False}
+                dl = time.monotonic() + 15.0
+                while time.monotonic() < dl:
+                    final_state = bs.cdp.eval_js(
+                        """(() => ({
+                          hash: window.location.hash || '',
+                          onLogin: (window.location.hash || '').toLowerCase().includes('login')
+                            || Boolean(document.querySelector('#loginPage:not(.hide), .manualLoginForm, #txtManualName'))
+                        }))()"""
+                    ) or final_state
+                    if final_state.get("onLogin"):
+                        time.sleep(1.0)
+                        break
+                    time.sleep(0.5)
+                bs.cdp.screenshot(ss_ejected)
+                time.sleep(1.2)
+                bs.stop_recording()
+
+                ui_info = {
+                    "video": mp4_path.name,
+                    "screenshots": [ss_initial.name, ss_menu.name, ss_confirm.name, ss_ejected.name],
+                    "delete_affordance_active_on_sole_admin": True,
+                    "browser_delete_http_status": delete_status,
+                    "post_reload_state": final_state,
+                }
+        else:
+            delete_status, _ = jf.client.request("DELETE", f"/Users/{admin_id}")
+
+        st_old_me, _ = jf.client.request("GET", "/Users/Me", token_override=old_token)
+        fresh = JellyfinClient(jf.base_url, device_id="f07-u2-relogin")
+        fresh.login(ADMIN_USER, ADMIN_PASS)
+        st_pl_after, _ = fresh.request("GET", f"/Playlists/{pl_id}/Items", query={"userId": admin_id})
+        post_db = playlist_exists_in_db(jf.config_dir, "AdminWeekendMix")
+        _, users_after = fresh.request("GET", "/Users")
+        remaining_users = sorted(u["Name"] for u in users_after)
+
+        print(
+            f"      adminCount==1,userCount==2: DELETE={delete_status}, old_token={st_old_me}, "
+            f"remaining_users={remaining_users}, playlist pre_db={pre_db} -> post_db={post_db}, post_api={st_pl_after}",
+            flush=True,
+        )
+        confirmed = (
+            (delete_status in (400, None) if media_dir else delete_status == 400)
+            and st_old_me == 401
+            and pre_db
+            and not post_db
+            and st_pl_after == 404
+            and "admin" in remaining_users
+            and (ui_info["post_reload_state"]["onLogin"] if ui_info else True)
+        )
+        return {
+            "delete_status": delete_status,
+            "old_token_me_status": st_old_me,
+            "remaining_users": remaining_users,
+            "playlist_in_db_before": pre_db,
+            "playlist_in_db_after": post_db,
+            "playlist_api_after_relogin": st_pl_after,
+            "ui_evidence": ui_info,
+            "confirmed": confirmed,
+        }
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Reproduce FAULT-07 + FAULT-R3-04 (PROP-03)")
+    ap.add_argument("--out-json", type=Path, help="Optional path to write sanitized JSON summary")
+    ap.add_argument("--media-dir", type=Path, help="Optional directory to record Web UI video & screenshots")
+    args = ap.parse_args()
+
+    print_banner("FAULT-07 + FAULT-R3-04 (PROP-03)", "Rejected Sole-Admin Delete Revokes Token, Ejects Web UI & Deletes Private Playlists")
+    t0 = time.monotonic()
+
+    s1 = run_stratum_user_count_1()
+    ctrl = run_control_two_admins()
+    s2 = run_stratum_2_and_optional_ui(args.media_dir)
+
+    reproduced = bool(s1["confirmed"] and ctrl["passed"] and s2["confirmed"])
+    summary = {
+        "fault_id": "FAULT-07",
+        "merged_reports": ["FAULT-07", "FAULT-R3-04"],
+        "property_id": "PROP-03",
+        "target_version": JELLYFIN_VERSION,
+        "target_commit": JELLYFIN_COMMIT,
+        "target_image": JELLYFIN_IMAGE,
+        "elapsed_s": round(time.monotonic() - t0, 2),
+        "control_two_admins": ctrl,
+        "stratum_1_user_count_1_http_500": s1,
+        "stratum_2_admin_1_users_2_http_400": s2,
+        "reproduced": reproduced,
+    }
+
+    if args.out_json:
+        args.out_json.parent.mkdir(parents=True, exist_ok=True)
+        args.out_json.write_text(
+            json.dumps(sanitize_for_evidence(summary), indent=2) + "\n", encoding="utf-8"
+        )
+
+    print_summary(
+        control_label="adminCount == 2 deleting expendable admin2",
+        control_passed=ctrl["passed"],
+        control_detail=f"DELETE={ctrl['delete_status']}, admin1 /Users/Me={ctrl['admin1_me_status']}",
+        expected="Rejected DELETE /Users/{soleAdminId} leaves admin token live (200) and private playlists intact.",
+        actual=(
+            f"userCount==1: DELETE={s1['delete_status']}, token={s1['old_token_me_status']}, "
+            f"playlist_in_db={s1['playlist_in_db_after']} (api={s1['playlist_api_after_relogin']}); "
+            f"userCount==2: DELETE={s2['delete_status']}, token={s2['old_token_me_status']}, "
+            f"playlist_in_db={s2['playlist_in_db_after']} (api={s2['playlist_api_after_relogin']})"
+            + (f"; Web UI ejected to #/login={s2['ui_evidence']['post_reload_state']['onLogin']}" if s2.get("ui_evidence") else "")
+        ),
+        reproduced=reproduced,
+    )
+    return 0 if reproduced else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

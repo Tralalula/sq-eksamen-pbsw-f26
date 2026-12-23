@@ -1,0 +1,102 @@
+{
+  "fault_id": "FAULT-05",
+  "property_id": "PROP-31",
+  "target_version": "12.4.0",
+  "target_commit": "83d0d0e7f76e23e2e085c8ff67d28b772d35967d",
+  "target_image": "jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771",
+  "elapsed_s": 94.64,
+  "controls": {
+    "clean_transcode": {
+      "status": 200,
+      "bytes": 139496,
+      "ffprobe": {
+        "valid": true,
+        "size": 139496,
+        "returncode": 0,
+        "streams": [
+          "video:h264",
+          "audio:aac"
+        ],
+        "duration": 10.4722,
+        "stderr": ""
+      }
+    },
+    "explicit_active_encodings_recovery": {
+      "delete_status": 204,
+      "retry_status": 200,
+      "retry_bytes": 139496,
+      "ffprobe": {
+        "valid": true,
+        "size": 139496,
+        "returncode": 0,
+        "streams": [
+          "video:h264",
+          "audio:aac"
+        ],
+        "duration": 10.4722,
+        "stderr": ""
+      }
+    },
+    "all_passed": true
+  },
+  "violations": {
+    "enospc_zero_byte": {
+      "under_enospc_status": 200,
+      "under_enospc_bytes": 0,
+      "immediate_retry_status": 200,
+      "immediate_retry_bytes": 0,
+      "files_under_enospc": [
+        {
+          "name": "e5af42a5fb107810f98b90cb92af6dfa.m3u8",
+          "bytes": 0
+        },
+        {
+          "name": "e5af42a5fb107810f98b90cb92af6dfa0.ts",
+          "bytes": 0
+        },
+        {
+          "name": "e5af42a5fb107810f98b90cb92af6dfa1.ts",
+          "bytes": 0
+        }
+      ]
+    },
+    "passive_70s_wait": {
+      "skipped": false,
+      "wait_seconds": 70,
+      "status": 200,
+      "bytes": 0,
+      "auto_recovered": false,
+      "files": [
+        {
+          "name": "e5af42a5fb107810f98b90cb92af6dfa.m3u8",
+          "bytes": 0
+        },
+        {
+          "name": "e5af42a5fb107810f98b90cb92af6dfa0.ts",
+          "bytes": 0
+        },
+        {
+          "name": "e5af42a5fb107810f98b90cb92af6dfa1.ts",
+          "bytes": 0
+        }
+      ]
+    },
+    "partial_36kib_truncation": {
+      "status": 200,
+      "bytes": 36864,
+      "clean_reference_bytes": 139496,
+      "ffprobe": {
+        "valid": true,
+        "size": 36864,
+        "returncode": 0,
+        "streams": [
+          "video:h264",
+          "audio:aac"
+        ],
+        "duration": 2.796444,
+        "stderr": ""
+      }
+    }
+  },
+  "reproduced": true
+}

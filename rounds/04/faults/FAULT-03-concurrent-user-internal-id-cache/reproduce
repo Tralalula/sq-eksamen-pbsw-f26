@@ -1,0 +1,545 @@
+#!/usr/bin/env python3
+"""
+FAULT-03 (PROP-17) — Single-command reproduction:
+Concurrent POST /Users/New under CPU/memory pressure commits durable duplicate
+Users.InternalId values in jellyfin.db, causing live process-local batch-LRU
+(GET /Items) cross-user UserData cache contamination (visible in Jellyfin Web
+Library/Home grid), while SQLite UserData rows and single-item reads remain
+GUID-scoped and cold-restart B-first batch reads stay clean until A warms cache.
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import json
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(REPO_ROOT / "rounds" / "04" / "lib"))
+
+from jf_common import (  # noqa: E402
+    DisposableJellyfin,
+    JELLYFIN_COMMIT,
+    JELLYFIN_IMAGE,
+    JELLYFIN_VERSION,
+    JellyfinClient,
+    db_query,
+    gid,
+    make_synthetic_mp4,
+    print_banner,
+    print_summary,
+    sanitize_for_evidence,
+)
+
+ADMIN_USER = "repro_admin"
+ADMIN_PASS = "ReproAdmin!23"
+USER_PASS = "ReproUser!23"
+
+
+def get_batch_userdata(client: JellyfinClient, user_id: str, item_id: str) -> dict[str, Any]:
+    st, data = client.request(
+        "GET",
+        f"/Users/{user_id}/Items",
+        query={"Recursive": "true", "IncludeItemTypes": "Movie", "EnableUserData": "true"},
+    )
+    if st != 200 or not isinstance(data, dict):
+        return {"status": st, "error": str(data)[:200]}
+    for it in data.get("Items", []):
+        if gid(it.get("Id")) == gid(item_id):
+            ud = it.get("UserData") or {}
+            return {
+                "status": st,
+                "Played": ud.get("Played"),
+                "IsFavorite": ud.get("IsFavorite"),
+                "PlaybackPositionTicks": ud.get("PlaybackPositionTicks"),
+                "PlayedPercentage": ud.get("PlayedPercentage"),
+            }
+    return {"status": st, "error": "item_not_found"}
+
+
+def get_single_userdata(client: JellyfinClient, user_id: str, item_id: str) -> dict[str, Any]:
+    st, ud = client.request("GET", f"/Users/{user_id}/Items/{item_id}")
+    if st != 200 or not isinstance(ud, dict):
+        return {"status": st, "error": str(ud)[:200]}
+    u = ud.get("UserData") or {}
+    return {
+        "status": st,
+        "Played": u.get("Played"),
+        "IsFavorite": u.get("IsFavorite"),
+        "PlaybackPositionTicks": u.get("PlaybackPositionTicks"),
+    }
+
+
+def capture_ui_evidence(
+    jf: DisposableJellyfin,
+    server_id: str,
+    server_name: str,
+    user_b_name: str,
+    user_b_id: str,
+    user_b_token: str,
+    user_a_client: JellyfinClient,
+    user_a_id: str,
+    movie_id: str,
+    media_dir: Path,
+) -> dict[str, Any]:
+    from browser_capture import BrowserSession  # noqa: E402
+
+    media_dir.mkdir(parents=True, exist_ok=True)
+    mp4_path = media_dir / "fault03-cross-user-cache-leak.mp4"
+    ss_initial = media_dir / "01-user-b-clean-before-a-writes.png"
+    ss_leaked = media_dir / "02-user-b-leaked-a-favorite-played.png"
+    ss_detail = media_dir / "03-user-b-single-item-clean-contrast.png"
+
+    with BrowserSession(record_video=True) as bs:
+        assert bs.cdp is not None
+        bs.cdp.call("Network.enable")
+        bs.cdp.call("Network.setCacheDisabled", {"cacheDisabled": True})
+        # Log in Chrome as User B via localStorage (no password form -> no browser popup)
+        bs.pre_authenticate(
+            jf.base_url,
+            server_id,
+            server_name,
+            user_b_id,
+            user_b_token,
+            target_route="home",
+        )
+        # Navigate to Movies library so batch /Items grid renders card overlays
+        st_v, views = jf.client.request("GET", f"/Users/{user_b_id}/Views")
+        lib_id = None
+        if st_v == 200 and isinstance(views, dict):
+            for v in views.get("Items", []):
+                if v.get("Name") == "Movies":
+                    lib_id = v.get("Id")
+                    break
+        grid_route = f"movies?topParentId={lib_id}" if lib_id else "home"
+        bs.cdp.call("Page.navigate", {"url": f"{jf.base_url}/web/index.html#/{grid_route}"})
+        bs.wait_settled(timeout_s=20.0, require_selector=".card")
+        time.sleep(1.0)
+        t_clean = time.monotonic()
+
+        # Start recording showing User B's clean initial library state (no played checkmark, no progress bar)
+        bs.start_recording(mp4_path, fps=12)
+        time.sleep(1.8)
+        bs.cdp.screenshot(ss_initial)
+        pre_dom = bs.cdp.eval_js(
+            """(() => ({
+              cards: document.querySelectorAll('.card').length,
+              playedBadges: document.querySelectorAll('.playedIndicator, .countIndicator, [data-action="toggleplayed"].played').length,
+              favActive: document.querySelectorAll('.btnUserDataFavorite.ratingbutton-icon-withrating, [data-isfavorite="true"]').length,
+              text: (document.body.innerText || '').slice(0, 400)
+            }))()"""
+        )
+
+        # Now User A (different account, same InternalId) marks the movie Favorite + Played + partial ticks!
+        user_a_client.request(
+            "POST",
+            f"/Users/{user_a_id}/Items/{movie_id}/UserData",
+            body={
+                "IsFavorite": True,
+                "Played": True,
+                "PlaybackPositionTicks": 123456789,
+            },
+        )
+        time.sleep(0.8)
+
+        # Clear browser cache and force a fresh top-level navigation to User B's Movies grid.
+        bs.cdp.call("Network.clearBrowserCache")
+        bs.cdp.call(
+            "Page.navigate",
+            {"url": f"{jf.base_url}/web/index.html?refresh=1#/{grid_route}"},
+        )
+        time.sleep(2.5)
+        found_badge = False
+        dl = time.monotonic() + 10.0
+        while time.monotonic() < dl:
+            try:
+                if bs.cdp.eval_js(
+                    "Boolean(document.querySelector('.playedIndicator, .itemProgressBar'))"
+                ):
+                    found_badge = True
+                    break
+            except Exception:
+                pass
+            time.sleep(0.3)
+
+        # Open item details page for User B (single-item GET /Users/{B}/Items/{id} is
+        # GUID-scoped and bypasses the batch LRU cache -> stays clean/unplayed!)
+        if found_badge:
+            time.sleep(1.8)
+            bs.cdp.screenshot(ss_leaked)
+
+        bs.cdp.call(
+            "Page.navigate",
+            {"url": f"{jf.base_url}/web/index.html?refresh=1#/details?id={movie_id}"},
+        )
+        dl_det = time.monotonic() + 15.0
+        while time.monotonic() < dl_det:
+            if bs.cdp.eval_js(
+                "window.location.hash.includes('details') && Boolean(document.querySelector('.detailPageContent, .itemName'))"
+            ):
+                break
+            time.sleep(0.3)
+        time.sleep(2.0)
+        bs.cdp.screenshot(ss_detail)
+
+        # If a 60s server/client cache window delayed badge visibility on first refresh,
+        # wait out the remainder of the 60s window and return to Movies to capture the leaked badge.
+        if not found_badge:
+            remaining = max(0.0, 62.0 - (time.monotonic() - t_clean))
+            if remaining > 0:
+                time.sleep(remaining)
+            bs.cdp.call("Network.clearBrowserCache")
+            bs.cdp.call(
+                "Page.navigate",
+                {"url": f"{jf.base_url}/web/index.html?refresh=2#/{grid_route}"},
+            )
+            dl2 = time.monotonic() + 20.0
+            while time.monotonic() < dl2:
+                try:
+                    if bs.cdp.eval_js(
+                        "Boolean(document.querySelector('.playedIndicator, .itemProgressBar'))"
+                    ):
+                        found_badge = True
+                        break
+                except Exception:
+                    pass
+                time.sleep(0.3)
+            time.sleep(2.0)
+            bs.cdp.screenshot(ss_leaked)
+        else:
+            # Return briefly to Movies library grid to confirm leaked badge persists while cache is warm
+            bs.cdp.call(
+                "Page.navigate",
+                {"url": f"{jf.base_url}/web/index.html?refresh=1#/{grid_route}"},
+            )
+            time.sleep(2.5)
+
+        leaked_dom = bs.cdp.eval_js(
+            """(() => ({
+              href: window.location.href,
+              cards: document.querySelectorAll('.card').length,
+              playedBadges: document.querySelectorAll('.playedIndicator').length,
+              progressBars: document.querySelectorAll('.itemProgressBar, .itemProgressBarForeground').length,
+              hasCheckIcon: Boolean(document.querySelector('.playedIndicator')),
+              text: (document.body.innerText || '').slice(0, 400)
+            }))()"""
+        )
+        bs.stop_recording()
+
+    return {
+        "video": str(mp4_path.name),
+        "screenshots": [ss_initial.name, ss_leaked.name, ss_detail.name],
+        "pre_dom": pre_dom,
+        "leaked_dom": leaked_dom,
+    }
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Reproduce FAULT-03 (PROP-17)")
+    ap.add_argument("--out-json", type=Path, help="Optional path to write sanitized JSON summary")
+    ap.add_argument("--media-dir", type=Path, help="Optional directory to record UI video & screenshots")
+    ap.add_argument("--concurrency", type=int, default=12, help="Concurrent POST /Users/New count (default 12)")
+    args = ap.parse_args()
+
+    print_banner("FAULT-03 (PROP-17)", "Concurrent User Creation Duplicate InternalId & Batch-LRU Cache Poisoning")
+    t0 = time.monotonic()
+
+    # Step 1: Passing Control — sequential user creation produces distinct InternalIds & zero leakage
+    print("[1/4] Control: Sequential user creation (4 users) produces distinct InternalIds & isolated UserData...", flush=True)
+    with DisposableJellyfin("f03-ctrl") as jf_ctrl:
+        make_synthetic_mp4(jf_ctrl.media_dir / "Solaris_Control.mp4", color="darkblue", duration_s=20)
+        jf_ctrl.start()
+        jf_ctrl.client.complete_wizard(ADMIN_USER, ADMIN_PASS, server_name="F03-Control")
+        jf_ctrl.client.login(ADMIN_USER, ADMIN_PASS)
+        jf_ctrl.client.add_movie_library("Movies", "/media")
+        movies = jf_ctrl.client.wait_for_movies(["Solaris_Control"])
+        m_id = movies["Solaris_Control"]
+
+        seq_users = []
+        for i in range(4):
+            u = jf_ctrl.client.create_user(f"seq_u_{i}", USER_PASS)
+            seq_users.append(u)
+        rows = db_query(jf_ctrl.config_dir, "SELECT Username, InternalId FROM Users ORDER BY InternalId, Username")
+        dup_rows = db_query(
+            jf_ctrl.config_dir,
+            "SELECT InternalId, COUNT(*) AS cnt, GROUP_CONCAT(Username) AS names "
+            "FROM Users GROUP BY InternalId HAVING COUNT(*) > 1",
+        )
+        c_a = JellyfinClient(jf_ctrl.base_url)
+        c_b = JellyfinClient(jf_ctrl.base_url)
+        c_a.login("seq_u_0", USER_PASS)
+        c_b.login("seq_u_1", USER_PASS)
+        c_a.request(
+            "POST",
+            f"/Users/{seq_users[0]['Id']}/Items/{m_id}/UserData",
+            body={"IsFavorite": True, "Played": True, "PlaybackPositionTicks": 123456789},
+        )
+        b_ctrl_batch = get_batch_userdata(c_b, seq_users[1]["Id"], m_id)
+        ctrl_passed = (
+            len(dup_rows) == 0
+            and b_ctrl_batch.get("Played") is False
+            and b_ctrl_batch.get("IsFavorite") is False
+            and b_ctrl_batch.get("PlaybackPositionTicks") == 0
+        )
+        print(
+            f"      Sequential control: duplicate_groups={len(dup_rows)}, "
+            f"seq_u_1 batch read={b_ctrl_batch}",
+            flush=True,
+        )
+
+    # Step 2: Trigger — CPU-throttled concurrent POST /Users/New
+    print(f"[2/4] Trigger: Launching {args.concurrency} concurrent POST /Users/New under cgroup --cpus=0.12...", flush=True)
+    with DisposableJellyfin("f03-race") as jf:
+        make_synthetic_mp4(jf.media_dir / "Solaris_Episode.mp4", color="indigo", duration_s=30)
+        pub = jf.start(timeout_s=90.0)
+        assert pub is not None
+        server_id = pub["Id"]
+        server_name = pub.get("ServerName", "F03-Race")
+        jf.client.complete_wizard(ADMIN_USER, ADMIN_PASS, server_name="F03-Race")
+        jf.client.login(ADMIN_USER, ADMIN_PASS)
+        jf.client.add_movie_library("Movies", "/media")
+        movies = jf.client.wait_for_movies(["Solaris_Episode"], timeout_s=60.0)
+        movie_id = movies["Solaris_Episode"]
+
+        # Throttle CPU to --cpus=0.12 specifically around the concurrent POST /Users/New barrier
+        subprocess.run(
+            ["docker", "update", "--cpus=0.12", jf.container_name],
+            check=True,
+            capture_output=True,
+        )
+
+        # Fire concurrent POST /Users/New across a barrier
+        barrier = threading.Barrier(args.concurrency)
+        token = jf.client.token
+        assert token is not None
+
+        def create_one(idx: int) -> tuple[str, int | None, Any]:
+            name = f"race_u_{idx}"
+            cli = JellyfinClient(jf.base_url, token=token, device_id=f"race-{idx}")
+            barrier.wait(timeout=30.0)
+            st, body = cli.request("POST", "/Users/New", body={"Name": name, "Password": USER_PASS}, timeout=60.0)
+            return name, st, body
+
+        created_by_name: dict[str, str] = {}
+        statuses: list[int | None] = []
+        with concurrent.futures.ThreadPoolExecutor(max_workers=args.concurrency) as ex:
+            for name, st, body in ex.map(create_one, range(args.concurrency)):
+                statuses.append(st)
+                if st == 200 and isinstance(body, dict) and body.get("Id"):
+                    created_by_name[name] = body["Id"]
+
+        collisions = db_query(
+            jf.config_dir,
+            "SELECT InternalId, COUNT(*) AS cnt, GROUP_CONCAT(Username) AS names "
+            "FROM Users GROUP BY InternalId HAVING COUNT(*) > 1 ORDER BY cnt DESC",
+        )
+        all_users_db = db_query(
+            jf.config_dir,
+            "SELECT Username, InternalId FROM Users ORDER BY InternalId, Username",
+        )
+        print(f"      Concurrent POST statuses={statuses}; SQLite collisions={collisions}", flush=True)
+
+        if not collisions:
+            summary = {
+                "fault_id": "FAULT-03",
+                "property_id": "PROP-17",
+                "reproduced": False,
+                "reason": "no_internal_id_collision_observed_in_this_run",
+                "statuses": statuses,
+                "users_db": all_users_db,
+            }
+            if args.out_json:
+                args.out_json.write_text(json.dumps(sanitize_for_evidence(summary), indent=2) + "\n")
+            print_summary(
+                control_label="Sequential user creation",
+                control_passed=ctrl_passed,
+                control_detail=f"duplicate_groups={len(dup_rows)}",
+                expected="Unique Users.InternalId and isolated batch UserData",
+                actual="No collision hit in this single run (retry or use RewindVM).",
+                reproduced=False,
+            )
+            return 1
+
+        # Duplicate InternalIds are now durably committed in jellyfin.db; lift the temporary
+        # CPU cgroup throttle on the SAME live container (no restart) so Web UI rendering
+        # and subsequent cold-restart controls run at normal speed.
+        subprocess.run(
+            ["docker", "update", "--cpus=2", jf.container_name],
+            check=True,
+            capture_output=True,
+        )
+
+        # Pick two colliding users U_a, U_b
+        colliding_names = collisions[0]["names"].split(",")
+        collided_internal_id = collisions[0]["InternalId"]
+        user_a_name, user_b_name = colliding_names[0], colliding_names[1]
+        user_a_id = created_by_name[user_a_name]
+        user_b_id = created_by_name[user_b_name]
+        print(
+            f"      Selected colliding pair: {user_a_name} & {user_b_name} "
+            f"(shared InternalId={collided_internal_id})",
+            flush=True,
+        )
+
+        cli_a = JellyfinClient(jf.base_url, device_id="dev-a")
+        cli_b = JellyfinClient(jf.base_url, device_id="dev-b")
+        cli_a.login(user_a_name, USER_PASS)
+        auth_b = cli_b.login(user_b_name, USER_PASS)
+
+        # Optional UI video capture BEFORE A writes so video shows clean B -> A writes -> B leaks!
+        ui_info: dict[str, Any] | None = None
+        if args.media_dir:
+            print("[3/4] Capturing live Chrome UI footage (User B clean -> User A writes -> User B sees leak)...", flush=True)
+            ui_info = capture_ui_evidence(
+                jf,
+                server_id,
+                server_name,
+                user_b_name,
+                user_b_id,
+                auth_b["AccessToken"],
+                cli_a,
+                user_a_id,
+                movie_id,
+                args.media_dir,
+            )
+        else:
+            print("[3/4] Writing User A watch state and inspecting User B batch vs single vs SQLite...", flush=True)
+            cli_a.request(
+                "POST",
+                f"/Users/{user_a_id}/Items/{movie_id}/UserData",
+                body={"IsFavorite": True, "Played": True, "PlaybackPositionTicks": 123456789},
+            )
+
+        # Verify warm batch leak vs clean single-item read vs GUID-scoped SQLite rows
+        warm_b_batch = get_batch_userdata(cli_b, user_b_id, movie_id)
+        warm_b_single = get_single_userdata(cli_b, user_b_id, movie_id)
+
+        # SQLite UserData rows by GUID (CTRL-F03)
+        ud_rows = db_query(
+            jf.config_dir,
+            "SELECT u.Username, ud.Played, ud.IsFavorite, ud.PlaybackPositionTicks "
+            "FROM UserData ud JOIN Users u ON u.Id = ud.UserId "
+            "WHERE u.Username IN (?, ?)",
+            (user_a_name, user_b_name),
+        )
+        print(
+            f"      Warm batch B={warm_b_batch}\n"
+            f"      Warm single B={warm_b_single}\n"
+            f"      SQLite UserData rows={ud_rows}",
+            flush=True,
+        )
+
+        # Step 4 (CTRL-F03): Cold restart #1 (B-first -> clean) vs Cold restart #2 (A-first -> re-contaminated)
+        print("[4/4] CTRL-F03: Cold restart #1 (B-first batch read) & Cold restart #2 (A-first then B)...", flush=True)
+        jf.restart(timeout_s=150.0)
+        cli_b2 = JellyfinClient(jf.base_url, device_id="dev-b-cold1")
+        cli_b2.login(user_b_name, USER_PASS)
+        cold_b_first = get_batch_userdata(cli_b2, user_b_id, movie_id)
+
+        jf.restart(timeout_s=150.0)
+        cli_a3 = JellyfinClient(jf.base_url, device_id="dev-a-cold2")
+        cli_b3 = JellyfinClient(jf.base_url, device_id="dev-b-cold2")
+        cli_a3.login(user_a_name, USER_PASS)
+        cli_b3.login(user_b_name, USER_PASS)
+        _warm_a = get_batch_userdata(cli_a3, user_a_id, movie_id)
+        cold_a_first_then_b = get_batch_userdata(cli_b3, user_b_id, movie_id)
+
+        print(
+            f"      Cold restart #1 (B-first): {cold_b_first}\n"
+            f"      Cold restart #2 (A-first -> B): {cold_a_first_then_b}",
+            flush=True,
+        )
+
+        a_has_db_row = any(r["Username"] == user_a_name for r in ud_rows)
+        b_has_db_row = any(r["Username"] == user_b_name for r in ud_rows)
+        warm_leak_ok = (
+            warm_b_batch.get("IsFavorite") is True
+            and warm_b_batch.get("Played") is True
+            and warm_b_batch.get("PlaybackPositionTicks") == 123456789
+        )
+        single_clean_ok = (
+            warm_b_single.get("Played") is False
+            and warm_b_single.get("IsFavorite") is False
+            and warm_b_single.get("PlaybackPositionTicks") == 0
+        )
+        cold_b_first_clean = (
+            cold_b_first.get("Played") is False
+            and cold_b_first.get("IsFavorite") is False
+            and cold_b_first.get("PlaybackPositionTicks") == 0
+        )
+        recontamination_ok = (
+            cold_a_first_then_b.get("IsFavorite") is True
+            and cold_a_first_then_b.get("Played") is True
+            and cold_a_first_then_b.get("PlaybackPositionTicks") == 123456789
+        )
+
+        reproduced = (
+            ctrl_passed
+            and len(collisions) > 0
+            and warm_leak_ok
+            and a_has_db_row
+            and not b_has_db_row
+            and single_clean_ok
+            and cold_b_first_clean
+            and recontamination_ok
+        )
+
+        summary = {
+            "fault_id": "FAULT-03",
+            "property_id": "PROP-17",
+            "target_version": JELLYFIN_VERSION,
+            "target_commit": JELLYFIN_COMMIT,
+            "target_image": JELLYFIN_IMAGE,
+            "elapsed_s": round(time.monotonic() - t0, 2),
+            "control_sequential": {
+                "passed": ctrl_passed,
+                "duplicate_groups": len(dup_rows),
+                "seq_u_1_batch_read": b_ctrl_batch,
+            },
+            "concurrent_race": {
+                "concurrency": args.concurrency,
+                "http_statuses": statuses,
+                "sqlite_collisions": collisions,
+                "colliding_pair": [user_a_name, user_b_name],
+                "shared_internal_id": collided_internal_id,
+            },
+            "isolation_checks": {
+                "warm_b_batch_leaked": warm_b_batch,
+                "warm_b_single_clean": warm_b_single,
+                "sqlite_userdata_rows": ud_rows,
+                "cold_restart_1_b_first_clean": cold_b_first,
+                "cold_restart_2_a_first_recontaminated_b": cold_a_first_then_b,
+            },
+            "ui_evidence": ui_info,
+            "reproduced": reproduced,
+        }
+
+        if args.out_json:
+            args.out_json.parent.mkdir(parents=True, exist_ok=True)
+            args.out_json.write_text(
+                json.dumps(sanitize_for_evidence(summary), indent=2) + "\n", encoding="utf-8"
+            )
+
+        print_summary(
+            control_label="Sequential user creation (4 users)",
+            control_passed=ctrl_passed,
+            control_detail="0 duplicate InternalIds; clean UserData isolation",
+            expected="Concurrent POST /Users/New assigns unique InternalIds; User B never sees User A's watch state.",
+            actual=(
+                f"SQLite committed duplicate InternalId={collided_internal_id} ({collisions[0]['names']}); "
+                f"User B warm batch read leaked A's state ({warm_b_batch}); single-item B & SQLite stayed "
+                f"GUID-clean; cold restart B-first clean={cold_b_first_clean}, A-first re-contaminated={recontamination_ok}."
+            ),
+            reproduced=reproduced,
+        )
+        return 0 if reproduced else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

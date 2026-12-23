@@ -1,0 +1,75 @@
+{
+  "fault_id": "FAULT-01",
+  "property_id": "PROP-30",
+  "target_version": "12.4.0",
+  "target_commit": "83d0d0e7f76e23e2e085c8ff67d28b772d35967d",
+  "target_image": "jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771",
+  "elapsed_s": 44.25,
+  "control": {
+    "passed": true,
+    "post_status": 204,
+    "live_server_name": "Control-LargePayload-Saved",
+    "post_restart_server_name": "Control-LargePayload-Saved",
+    "xml_before_restart": {
+      "exists": true,
+      "size": 14153,
+      "valid_xml": true,
+      "root_tag": "ServerConfiguration",
+      "server_name": "Control-LargePayload-Saved",
+      "wizard_completed": "true",
+      "ui_culture": "en-GB",
+      "tail": "cessThreads>\n  </TrickplayOptions>\n  <EnableLegacyAuthorization>false</EnableLegacyAuthorization>\n</ServerConfiguration>"
+    },
+    "xml_after_restart": {
+      "exists": true,
+      "size": 14153,
+      "valid_xml": true,
+      "root_tag": "ServerConfiguration",
+      "server_name": "Control-LargePayload-Saved",
+      "wizard_completed": "true",
+      "ui_culture": "en-GB",
+      "tail": "cessThreads>\n  </TrickplayOptions>\n  <EnableLegacyAuthorization>false</EnableLegacyAuthorization>\n</ServerConfiguration>"
+    }
+  },
+  "enospc_arm": {
+    "reproduced": true,
+    "df_after_fill_kb": "1024 1020 4",
+    "baseline_xml": {
+      "exists": true,
+      "size": 6922,
+      "valid_xml": true,
+      "root_tag": "ServerConfiguration",
+      "server_name": "Sentinel-Baseline",
+      "wizard_completed": "true",
+      "ui_culture": "en-US",
+      "tail": "cessThreads>\n  </TrickplayOptions>\n  <EnableLegacyAuthorization>false</EnableLegacyAuthorization>\n</ServerConfiguration>"
+    },
+    "enospc_post_status": 500,
+    "enospc_post_body": "Error processing request.",
+    "live_get_status": 200,
+    "live_server_name_after_500": "AgonyBox-ENOSPC-UNCOMMITTED",
+    "live_fanout_after_500": 7,
+    "disk_xml_after_500": {
+      "exists": true,
+      "size": 12288,
+      "valid_xml": false,
+      "error": "no element found: line 341, column 14",
+      "tail": "gins/repo-38/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>Re"
+    },
+    "post_restart_public_server_name": "9c77e2154946",
+    "post_restart_config_server_name": "",
+    "post_restart_wizard_completed": true,
+    "post_restart_xml": {
+      "exists": true,
+      "size": 6442,
+      "valid_xml": true,
+      "root_tag": "ServerConfiguration",
+      "server_name": "",
+      "wizard_completed": "true",
+      "ui_culture": "en-US",
+      "tail": "cessThreads>\n  </TrickplayOptions>\n  <EnableLegacyAuthorization>false</EnableLegacyAuthorization>\n</ServerConfiguration>"
+    }
+  },
+  "kvm_direct_eio_note": "Vector B (isolated dm-flakey error_writes without prior POST /Users/New EROFS confound) requires a disposable NixOS KVM guest ($SCALEWAY_IP) and demonstrates buffered HTTP 204 silent write loss across reboot (see evidence/kvm-direct-eio.json).",
+  "reproduced": true
+}

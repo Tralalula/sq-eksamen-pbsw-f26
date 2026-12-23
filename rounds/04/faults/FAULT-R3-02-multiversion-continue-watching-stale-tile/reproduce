@@ -1,0 +1,321 @@
+#!/usr/bin/env python3
+"""
+FAULT-R3-02 (PROP-07) — Single-command reproduction:
+Completing a merged alternate version (Q) of a multi-version movie while the
+primary version (P) has an older partial resume position leaves P stuck in
+GET /Users/{uid}/Items/Resume and Jellyfin Web's Home Screen "Continue Watching"
+with a green Played checkmark and zero progress bar across reload & cold restart.
+
+Includes:
+  - Control A (single-version movie): completing ControlMovie_Single clears /Items/Resume & Home UI
+  - Control B (DTO parity disproof check): single & batch DTOs both agree Played=true, Ticks=0
+  - Control C (direct primary completion): marking primary P itself watched clears /Items/Resume to []
+  - Optional --media-dir: real Chrome recording of Home Screen Continue Watching before/after completion & reload!
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(REPO_ROOT / "rounds" / "04" / "lib"))
+
+from jf_common import (  # noqa: E402
+    DisposableJellyfin,
+    JELLYFIN_COMMIT,
+    JELLYFIN_IMAGE,
+    JELLYFIN_VERSION,
+    gid,
+    make_synthetic_mp4,
+    print_banner,
+    print_summary,
+    sanitize_for_evidence,
+)
+
+ADMIN_USER = "repro_admin"
+ADMIN_PASS = "ReproAdmin!23"
+
+
+def get_resume_names(jf: DisposableJellyfin, user_id: str) -> list[str]:
+    st, data = jf.client.request("GET", f"/Users/{user_id}/Items/Resume")
+    if st != 200 or not isinstance(data, dict):
+        raise RuntimeError(f"GET /Items/Resume failed: {st} {data}")
+    return [it["Name"] for it in data.get("Items", [])]
+
+
+def inspect_continue_watching_dom(cdp: Any) -> dict[str, Any]:
+    return cdp.eval_js(
+        """(() => {
+          const sections = Array.from(document.querySelectorAll('.verticalSection'));
+          let cwSection = null;
+          for (const s of sections) {
+            const h = (s.querySelector('h2, .sectionTitle')?.innerText || '').trim().toLowerCase();
+            if (h.includes('continue watching')) { cwSection = s; break; }
+          }
+          if (!cwSection) return { foundSection: false, tiles: [] };
+          const tiles = Array.from(cwSection.querySelectorAll('.card')).map(c => ({
+            title: (c.querySelector('.cardText-first, .cardText')?.innerText || c.innerText || '').trim().split('\\n')[0].trim(),
+            hasPlayedCheckmark: Boolean(c.querySelector('.playedIndicator')),
+            hasProgressBar: Boolean(c.querySelector('.itemProgressBar, .itemProgressBarForeground'))
+          }));
+          return { foundSection: true, tiles };
+        })()"""
+    )
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Reproduce FAULT-R3-02 (PROP-07)")
+    ap.add_argument("--out-json", type=Path, help="Optional path to write sanitized JSON summary")
+    ap.add_argument("--media-dir", type=Path, help="Optional directory to record Chrome Home Screen video & screenshots")
+    args = ap.parse_args()
+
+    print_banner("FAULT-R3-02 (PROP-07)", "Completed Alternate Version Leaves Multi-Version Movie Stuck in Continue Watching")
+    t0 = time.monotonic()
+
+    with DisposableJellyfin("r3-02") as jf:
+        make_synthetic_mp4(jf.media_dir / "Solaris_UHD" / "Solaris_UHD.mp4", color="midnightblue", duration_s=60)
+        make_synthetic_mp4(jf.media_dir / "Solaris_HD" / "Solaris_HD.mp4", color="darkslategray", duration_s=60)
+        make_synthetic_mp4(jf.media_dir / "ControlMovie_Single" / "ControlMovie_Single.mp4", color="darkgreen", duration_s=60)
+
+        pub = jf.start()
+        assert pub is not None
+        server_id = pub["Id"]
+        server_name = pub.get("ServerName", "R3-02")
+        jf.client.complete_wizard(ADMIN_USER, ADMIN_PASS, server_name="R3-02")
+        auth = jf.client.login(ADMIN_USER, ADMIN_PASS)
+        admin_id = auth["User"]["Id"]
+
+        jf.client.add_movie_library("Movies", "/media")
+        movies = jf.client.wait_for_movies(["Solaris_UHD", "Solaris_HD", "ControlMovie_Single"])
+
+        # Merge Solaris_UHD + Solaris_HD
+        st_m, _ = jf.client.request(
+            "POST",
+            "/Videos/MergeVersions",
+            query={"ids": f"{movies['Solaris_UHD']},{movies['Solaris_HD']}"},
+        )
+        assert st_m == 204
+        time.sleep(1.0)
+
+        # Determine which version Jellyfin chose as Primary vs Alternate
+        _, lib = jf.client.request("GET", f"/Users/{admin_id}/Items", query={"Recursive": "true", "IncludeItemTypes": "Movie"})
+        primary_name = None
+        for it in lib.get("Items", []):
+            if it["Name"] in ("Solaris_UHD", "Solaris_HD"):
+                primary_name = it["Name"]
+                break
+        if not primary_name:
+            raise RuntimeError("Could not find merged primary Solaris item")
+        alt_name = "Solaris_HD" if primary_name == "Solaris_UHD" else "Solaris_UHD"
+        primary_id = movies[primary_name]
+        alt_id = movies[alt_name]
+        ctrl_id = movies["ControlMovie_Single"]
+        print(f"[1/4] Merged pair: primary={primary_name}, alternate={alt_name}; single control=ControlMovie_Single", flush=True)
+
+        # Set BOTH primary P and ControlMovie_Single to partial progress at t1 (20s / 60s = 200_000_000 ticks)
+        t1 = "2026-12-20T10:00:00.0000000Z"
+        for iid in (primary_id, ctrl_id):
+            jf.client.request(
+                "POST",
+                f"/Users/{admin_id}/Items/{iid}/UserData",
+                body={"Played": False, "PlaybackPositionTicks": 200_000_000, "LastPlayedDate": t1},
+            )
+        resume_before = get_resume_names(jf, admin_id)
+        print(f"      Resume before completion: {resume_before}", flush=True)
+
+        ui_info: dict[str, Any] | None = None
+        t2 = "2026-12-20T12:00:00.0000000Z"
+
+        if args.media_dir is not None:
+            from browser_capture import BrowserSession  # noqa: E402
+
+            args.media_dir.mkdir(parents=True, exist_ok=True)
+            mp4_path = args.media_dir / "fault-r3-02-continue-watching-completed-tile.mp4"
+            ss_before = args.media_dir / "01-continue-watching-both-in-progress.png"
+            ss_after = args.media_dir / "02-stale-played-checkmark-in-continue-watching.png"
+            ss_reload = args.media_dir / "03-persists-after-reload.png"
+
+            with BrowserSession(record_video=True) as bs:
+                assert bs.cdp is not None
+                bs.pre_authenticate(
+                    jf.base_url, server_id, server_name, admin_id, auth["AccessToken"], target_route="home"
+                )
+                bs.wait_settled(timeout_s=20.0, require_selector=".card")
+                time.sleep(1.2)
+                bs.start_recording(mp4_path, fps=12)
+                time.sleep(1.5)
+                dom_before = inspect_continue_watching_dom(bs.cdp)
+                bs.cdp.screenshot(ss_before)
+
+                # Mark ControlMovie_Single completed AND mark merged alternate Q completed at t2 > t1!
+                jf.client.request(
+                    "POST",
+                    f"/Users/{admin_id}/Items/{ctrl_id}/UserData",
+                    body={"Played": True, "PlaybackPositionTicks": 0, "LastPlayedDate": t2},
+                )
+                jf.client.request(
+                    "POST",
+                    f"/Users/{admin_id}/Items/{alt_id}/UserData",
+                    body={"Played": True, "PlaybackPositionTicks": 0, "LastPlayedDate": t2},
+                )
+                time.sleep(1.0)
+
+                # Reload Home Screen -> ControlMovie_Single vanishes, primary stays with Played checkmark & no progress bar!
+                bs.cdp.call("Page.reload", {"ignoreCache": True})
+                bs.wait_settled(timeout_s=20.0, require_selector=".card")
+                time.sleep(2.2)
+                dom_after = inspect_continue_watching_dom(bs.cdp)
+                bs.cdp.screenshot(ss_after)
+
+                # Reload a second time to confirm persistence
+                bs.cdp.call("Page.reload", {"ignoreCache": True})
+                bs.wait_settled(timeout_s=20.0, require_selector=".card")
+                time.sleep(2.0)
+                dom_reload = inspect_continue_watching_dom(bs.cdp)
+                bs.cdp.screenshot(ss_reload)
+                time.sleep(1.2)
+                bs.stop_recording()
+
+            ui_info = {
+                "video": mp4_path.name,
+                "screenshots": [ss_before.name, ss_after.name, ss_reload.name],
+                "dom_before_completion": dom_before,
+                "dom_after_completion": dom_after,
+                "dom_after_second_reload": dom_reload,
+            }
+        else:
+            jf.client.request(
+                "POST",
+                f"/Users/{admin_id}/Items/{ctrl_id}/UserData",
+                body={"Played": True, "PlaybackPositionTicks": 0, "LastPlayedDate": t2},
+            )
+            jf.client.request(
+                "POST",
+                f"/Users/{admin_id}/Items/{alt_id}/UserData",
+                body={"Played": True, "PlaybackPositionTicks": 0, "LastPlayedDate": t2},
+            )
+
+        # Step 2: Check single-vs-batch DTO parity AND /Items/Resume before cold restart
+        print("[2/4] Checking single DTO vs batch DTO vs /Users/{id}/Items/Resume...", flush=True)
+        _, single_ud = jf.client.request("GET", f"/UserItems/{primary_id}/UserData")
+        _, batch_resp = jf.client.request(
+            "GET",
+            f"/Users/{admin_id}/Items",
+            query={"Recursive": "true", "IncludeItemTypes": "Movie", "EnableUserData": "true"},
+        )
+        batch_ud = next(
+            (it["UserData"] for it in batch_resp.get("Items", []) if gid(it["Id"]) == gid(primary_id)),
+            {},
+        )
+        resume_after = get_resume_names(jf, admin_id)
+        print(
+            f"      Single DTO: Played={single_ud.get('Played')}, Ticks={single_ud.get('PlaybackPositionTicks')}\n"
+            f"      Batch DTO : Played={batch_ud.get('Played')}, Ticks={batch_ud.get('PlaybackPositionTicks')}\n"
+            f"      /Items/Resume after completion: {resume_after}",
+            flush=True,
+        )
+
+        # Step 3: Cold restart persistence
+        print("[3/4] Restarting server to verify stale Resume entry survives cold restart...", flush=True)
+        jf.restart()
+        jf.client.login(ADMIN_USER, ADMIN_PASS)
+        resume_post_restart = get_resume_names(jf, admin_id)
+        print(f"      /Items/Resume after cold restart: {resume_post_restart}", flush=True)
+
+        # Step 4: Direct-primary-completion control (marks P itself played -> clears /Items/Resume to [])
+        print("[4/4] Control C: Marking primary version directly watched -> clears /Items/Resume...", flush=True)
+        t3 = "2026-12-20T13:00:00.0000000Z"
+        jf.client.request(
+            "POST",
+            f"/Users/{admin_id}/Items/{primary_id}/UserData",
+            body={"Played": True, "PlaybackPositionTicks": 0, "LastPlayedDate": t3},
+        )
+        resume_after_direct_primary = get_resume_names(jf, admin_id)
+        print(f"      /Items/Resume after direct primary completion: {resume_after_direct_primary}", flush=True)
+
+        ctrl_single_cleared = "ControlMovie_Single" in resume_before and "ControlMovie_Single" not in resume_after
+        ctrl_direct_cleared = resume_after_direct_primary == []
+        dto_parity_holds = (
+            single_ud.get("Played") is True
+            and single_ud.get("PlaybackPositionTicks") == 0
+            and batch_ud.get("Played") is True
+            and batch_ud.get("PlaybackPositionTicks") == 0
+        )
+        stale_bug_ok = primary_name in resume_after and primary_name in resume_post_restart
+        ui_ok = True
+        if ui_info is not None:
+            tiles = ui_info["dom_after_second_reload"].get("tiles", [])
+            ui_ok = (
+                any(t["title"] == primary_name and t["hasPlayedCheckmark"] and not t["hasProgressBar"] for t in tiles)
+                and not any(t["title"] == "ControlMovie_Single" for t in tiles)
+            )
+
+        controls_passed = ctrl_single_cleared and ctrl_direct_cleared and dto_parity_holds
+        reproduced = bool(controls_passed and stale_bug_ok and ui_ok)
+
+        summary = {
+            "fault_id": "FAULT-R3-02",
+            "property_id": "PROP-07",
+            "target_version": JELLYFIN_VERSION,
+            "target_commit": JELLYFIN_COMMIT,
+            "target_image": JELLYFIN_IMAGE,
+            "elapsed_s": round(time.monotonic() - t0, 2),
+            "primary_version": primary_name,
+            "alternate_version": alt_name,
+            "controls": {
+                "single_version_cleared": ctrl_single_cleared,
+                "direct_primary_completion_cleared": ctrl_direct_cleared,
+                "dto_single_vs_batch_parity_holds": dto_parity_holds,
+                "all_passed": controls_passed,
+            },
+            "observations": {
+                "resume_before": resume_before,
+                "resume_after_alt_completion": resume_after,
+                "resume_after_cold_restart": resume_post_restart,
+                "resume_after_direct_primary_completion": resume_after_direct_primary,
+                "single_dto": {
+                    "Played": single_ud.get("Played"),
+                    "PlaybackPositionTicks": single_ud.get("PlaybackPositionTicks"),
+                    "PlayedPercentage": single_ud.get("PlayedPercentage"),
+                },
+                "batch_dto": {
+                    "Played": batch_ud.get("Played"),
+                    "PlaybackPositionTicks": batch_ud.get("PlaybackPositionTicks"),
+                    "PlayedPercentage": batch_ud.get("PlayedPercentage"),
+                },
+            },
+            "ui_evidence": ui_info,
+            "reproduced": reproduced,
+        }
+
+        if args.out_json:
+            args.out_json.parent.mkdir(parents=True, exist_ok=True)
+            args.out_json.write_text(
+                json.dumps(sanitize_for_evidence(summary), indent=2) + "\n", encoding="utf-8"
+            )
+
+        print_summary(
+            control_label="Single-version control + direct-primary completion + DTO parity",
+            control_passed=controls_passed,
+            control_detail=(
+                f"ControlMovie_Single cleared={ctrl_single_cleared}, "
+                f"direct primary cleared={ctrl_direct_cleared}, DTO parity={dto_parity_holds}"
+            ),
+            expected="Completing merged alternate clears primary from /Items/Resume and Home Continue Watching.",
+            actual=(
+                f"Primary {primary_name!r} remained in /Items/Resume={resume_after} AND after cold restart={resume_post_restart} "
+                f"while DTO reported Played=True, Ticks=0"
+                + (" (Home UI showed green Played checkmark + no progress bar)." if ui_info else ".")
+            ),
+            reproduced=reproduced,
+        )
+        return 0 if reproduced else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

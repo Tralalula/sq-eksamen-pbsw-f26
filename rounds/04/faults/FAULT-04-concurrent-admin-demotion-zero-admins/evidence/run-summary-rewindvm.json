@@ -1,0 +1,40 @@
+{
+  "fault_id": "FAULT-04",
+  "property_id": "PROP-21",
+  "target_version": "12.4.0",
+  "target_commit": "83d0d0e7f76e23e2e085c8ff67d28b772d35967d",
+  "target_image": "jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771",
+  "elapsed_s": 93.64,
+  "mode": "rewindvm",
+  "returncode": 0,
+  "seed": 125,
+  "schedule": 1,
+  "parent_recording_id": "13710827d49272ae",
+  "marker_step": 155324,
+  "fork_recording_id": "dae4e1d86d0fc325",
+  "baseline_schedule_0": {
+    "demote_statuses": [
+      403,
+      204
+    ],
+    "enabled_admins_left": [
+      "admin1"
+    ],
+    "enabled_admin_count": 1,
+    "sqlite_admin_perm_count": 1,
+    "admin1_repromote_status": 204
+  },
+  "fork_schedule": {
+    "demote_statuses": [
+      204,
+      204
+    ],
+    "enabled_admins_left": [],
+    "enabled_admin_count": 0,
+    "sqlite_admin_perm_count": 0,
+    "admin1_repromote_status": 403
+  },
+  "control_baseline_passed": true,
+  "reproduced": true,
+  "raw_output_sanitized": "0:04.590] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Running post-scan task 3/9: CollectionPosterVerifyPostScanTask\n[00:00:04.590] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Post-scan task CollectionPosterVerifyPostScanTask completed after 0 minute(s) and 0 seconds\n[00:00:04.590] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Running post-scan task 4/9: CollectionPostScanTask\n[00:00:04.590] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Post-scan task CollectionPostScanTask completed after 0 minute(s) and 0 seconds\n[00:00:04.590] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Running post-scan task 5/9: GenresPostScanTask\n[00:00:04.593] [INF] [14] Emby.Server.Implementations.Library.Validators.GenresValidator: Refreshed metadata for 0 new genres out of 0 total\n[00:00:04.595] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Post-scan task GenresPostScanTask completed after 0 minute(s) and 0 seconds\n[00:00:04.595] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Running post-scan task 6/9: MusicGenresPostScanTask\n[00:00:04.596] [INF] [14] Emby.Server.Implementations.Library.Validators.MusicGenresValidator: Refreshed metadata for 0 new music genres out of 0 total\n[00:00:04.596] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Post-scan task MusicGenresPostScanTask completed after 0 minute(s) and 0 seconds\n[00:00:04.596] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Running post-scan task 7/9: StudiosPostScanTask\n[00:00:04.597] [INF] [14] Emby.Server.Implementations.Library.Validators.StudiosValidator: Refreshed metadata for 0 new studios out of 0 total\n[00:00:04.599] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Post-scan task StudiosPostScanTask completed after 0 minute(s) and 0 seconds\n[00:00:04.599] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Running post-scan task 8/9: CleanDatabaseScheduledTask\n[00:00:04.602] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Post-scan task CleanDatabaseScheduledTask completed after 0 minute(s) and 0 seconds\n[00:00:04.603] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Running post-scan task 9/9: RefreshDatabaseStatisticsPostScanTask\n[00:00:04.603] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Post-scan task RefreshDatabaseStatisticsPostScanTask completed after 0 minute(s) and 0 seconds\n[00:00:04.603] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: All post-scan tasks completed after 0 minute(s) and 0 seconds\n[00:00:04.604] [INF] [14] Emby.Server.Implementations.ScheduledTasks.TaskManager: Scan Media Library Completed after 0 minute(s) and 0 seconds\n[00:00:04.728] [INF] [4] Jellyfin.Server.Implementations.Users.UserManager: Authentication request for admin1 has succeeded.\n[00:00:04.728] [INF] [4] Emby.Server.Implementations.Session.SessionManager: Current/Max sessions for user admin1: 0/0\n[00:00:04.728] [INF] [4] Emby.Server.Implementations.Session.SessionManager: Creating new access token for user a6c4dc1e-30c5-4214-be7d-4465b16d230e\n[00:00:04.780] [INF] [14] Jellyfin.Server.Implementations.Users.UserManager: Authentication request for admin2 has succeeded.\n[00:00:04.780] [INF] [14] Emby.Server.Implementations.Session.SessionManager: Current/Max sessions for user admin2: 0/0\n[00:00:04.780] [INF] [14] Emby.Server.Implementations.Session.SessionManager: Creating new access token for user fbbd5de2-0543-4bfc-beb1-fd849f972c27\nJF MARKER=CONCURRENT_ADMIN_DEMOTE\nJF RESULT={\"demote_statuses\": [403, 204], \"enabled_admins_left\": [\"admin1\"], \"enabled_admin_count\": 1, \"sqlite_admin_perm_count\": 1, \"admin1_repromote_status\": 204}\n[00:00:04.800] [INF] [18] Emby.Server.Implementations.Session.SessionManager: Sending shutdown notifications\n[00:00:04.801] [INF] [4] Main: Preparing the database for shutdown...\n[00:00:04.803] [INF] [4] Emby.Server.Implementations.ApplicationHost: Disposing CoreAppHost\n[00:00:04.803] [INF] [4] Emby.Server.Implementations.ApplicationHost: Disposing Plugin\nrewind: run 13710827d49272ae exited:0 after 159563 steps, 4.807s virtual, 13.284s wall (poweroff)\nPARENT_ID=13710827d49272ae\n    127443    34  JF health=Healthy version=12.4.0\n    155324    34  JF MARKER=CONCURRENT_ADMIN_DEMOTE\n    158673    34  JF RESULT={\"demote_statuses\": [403, 204], \"enabled_admins_left\": [\"admin1\"], \"enabled_admin_count\": 1, \"sqlite_admin_perm_count\": 1, \"admin1_repromote_status\": 204}\nMARKER_STEP=155324\n=== STEP 2: REPLAY BASELINE ===\nidentical to the recording: 1287 events, 14960 context switches and 6622 read and write records over 159563 steps, and the whole machine at its 15 keyframes\n=== STEP 3: FORK SCHEDULES (starting at 1) ===\nSCHEDULE=1 FORK_CANDIDATE=c1189f9c3c0d7c25\n    127443    34  JF health=Healthy version=12.4.0\n    155324    34  JF MARKER=CONCURRENT_ADMIN_DEMOTE\n    160006    34  JF RESULT={\"demote_statuses\": [403, 204], \"enabled_admins_left\": [\"admin1\"], \"enabled_admin_count\": 1, \"sqlite_admin_perm_count\": 1, \"admin1_repromote_status\": 204}\nSCHEDULE=2 FORK_CANDIDATE=dfc457f1e3f0d6c8\n    127443    34  JF health=Healthy version=12.4.0\n    155324    34  JF MARKER=CONCURRENT_ADMIN_DEMOTE\n    161028    34  JF RESULT={\"demote_statuses\": [403, 204], \"enabled_admins_left\": [\"admin1\"], \"enabled_admin_count\": 1, \"sqlite_admin_perm_count\": 1, \"admin1_repromote_status\": 204}\nSCHEDULE=3 FORK_CANDIDATE=dae4e1d86d0fc325\n    127443    34  JF health=Healthy version=12.4.0\n    155324    34  JF MARKER=CONCURRENT_ADMIN_DEMOTE\n    160854    34  JF RESULT={\"demote_statuses\": [204, 204], \"enabled_admins_left\": [], \"enabled_admin_count\": 0, \"sqlite_admin_perm_count\": 0, \"admin1_repromote_status\": 403}\nCHOSEN_SCHEDULE=3\nFORK_ID=dae4e1d86d0fc325\n=== STEP 4: REPLAY FAILING FORK ===\nidentical to the recording: 1288 events, 15819 context switches and 6627 read and write records over 162499 steps, and the whole machine at its 16 keyframes\n"
+}

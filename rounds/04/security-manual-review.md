@@ -1,0 +1,29 @@
+# Round 4 — Security-Sensitive Findings (Separated for Manual Review)
+
+Per project scope, the **5 security-sensitive findings** observed during Round 2 (`FAULT-06`, `FAULT-09`, `FAULT-10`, `FAULT-11`, `FAULT-12`) are **kept separate from the functional/data-integrity/reliability reproduction queue** under `rounds/04/faults/` and are **not** bundled with automated exploit scripts.
+
+They are preserved here with full traceability to original Round 2 reports, Round 1 properties, and verified Jellyfin `12.4.0` (`83d0d0e7f76e23e2e085c8ff67d28b772d35967d`) source locations so security-authorized reviewers can triage them manually.
+
+---
+
+## Summary Table
+
+| Report ID | Linked Property | Original R2 Severity | Summary of Observed Behaviour | Verified Primary Source (`83d0d0e7`) | Original Report |
+|---|---|---|---|---|---|
+| **`FAULT-06`** | [`PROP-01`](../../properties/PROP-01-cross-user-session-isolation-device-id.md) (`rev 2`) | High / Security & Availability | Any authenticated non-admin user calling `POST /Sessions/Logout` with another user's `DeviceId` header terminates the victim's live playback session, because `SessionManager.Logout(Device)` matches `Sessions` solely by `DeviceId` without `UserId` (contradicting `GetSessionKey`'s documented `(Client, DeviceId, UserId)` boundary). | `Emby.Server.Implementations/Session/SessionManager.cs` (`GetSessionKey` L478–482; `Logout(Device)` L1836–1859, filter at L1844–1846) | [FAULT-06](../../faults/FAULT-06-cross-user-session-termination-shared-device-id.md) |
+| **`FAULT-09`** | [`PROP-29`](../../properties/PROP-29-scheduled-tasks-websocket-admin-authorization-parity.md) (`rev 2`) | High / Authorization Bypass | Standard non-admin user blocked with `HTTP 403` on `GET /ScheduledTasks` can open `/socket?ApiKey=<user_token>`, send `ScheduledTasksInfoStart`, and receive `ScheduledTasksInfo` frames exposing all 18 admin-only scheduled tasks and execution results. | `Jellyfin.Api/Controllers/ScheduledTasksController.cs` (L16 `[Authorize(Policy = Policies.RequiresElevation)]`) vs `Jellyfin.Api/WebSocketListeners/ScheduledTasksWebSocketListener.cs` (L15–89, no admin check; contrast `ActivityLogWebSocketListener.cs` L72–82) | [FAULT-09](../../faults/FAULT-09-websocket-scheduled-tasks-admin-auth-bypass.md) |
+| **`FAULT-10`** | [`PROP-19`](../../properties/PROP-19-quickconnect-redemption-replay-authorization-atomicity.md) (`rev 2`) | High / Security & Concurrency | **(a)** A redeemed QuickConnect secret remains in `_authorizedSecrets` for up to 10 minutes and can be replayed from a different device to obtain a live `AccessToken`; **(b)** two concurrent `POST /QuickConnect/Authorize` calls by different users for the same code both return `HTTP 200 true` with last-writer-wins user assignment. *(Note: Part (b) also represents a concurrency/atomicity defect.)* | `Emby.Server.Implementations/QuickConnect/QuickConnectManager.cs` (`AuthorizeRequest` L136–169, unlocked check-then-act across `await AuthenticateDirect`; `GetAuthorizedRequest` L173–184, `TryGetValue` without removal) | [FAULT-10](../../faults/FAULT-10-quickconnect-secret-replay-and-concurrent-authorize-race.md) |
+| **`FAULT-11`** | [`PROP-20`](../../properties/PROP-20-quickconnect-token-issuance-policy-parity.md) (`rev 2`) | Medium-High / Access-Control Parity | QuickConnect authorization for a disabled user (`AuthenticateByName -> 403`) succeeds (`HTTP 200 true`) and mints a persisted Device row / dormant `AccessToken` that stays blocked (`401`) while disabled and silently activates (`HTTP 200`) upon re-enablement without re-approval. | `Emby.Server.Implementations/Session/SessionManager.cs` (`AuthenticateDirect` L1711–1714 & `AuthenticateNewSessionInternal` L1716–1782 skipping `UserManager.AuthenticateUser` L623–650) | [FAULT-11](../../faults/FAULT-11-quickconnect-disabled-user-dormant-token.md) |
+| **`FAULT-12`** | [`PROP-22`](../../properties/PROP-22-credential-change-password-reset-token-revocation.md) (`rev 2`) | High / Credential Invalidation | Admin `POST /Users/Password?userId=U` with `{"ResetPassword": true}` invalidates the old password (`401`) yet leaves all pre-existing user access tokens live (`GET /Users/Me -> 200`), unlike the normal password-change branch 17 lines later in the same method. | `Jellyfin.Api/Controllers/UserController.cs` (`UpdateUserPassword` L274–319: `ResetPassword` branch L291–294 omits `_sessionManager.RevokeUserTokens`, whereas normal change L311–315 calls `RevokeUserTokens` at L315) | [FAULT-12](../../faults/FAULT-12-admin-password-reset-leaves-tokens-live.md) |
+
+---
+
+## Triage Guidance for Manual Security Review
+
+- **Handling**: Evaluate these five reports under appropriate security-disclosure / private-triage processes before publishing runnable exploit scripts or public regression tests.
+- **Disputed product choices to adjudicate explicitly**:
+  - `FAULT-06`: Shared living-room physical logout convenience vs untrusted `DeviceId` request header boundary documented in `GetSessionKey`.
+  - `FAULT-09`: Legacy client task-progress notifications vs `RequiresElevation` HTTP policy and potential `LongErrorMessage` disclosure.
+  - `FAULT-10` Part (a): Short-window idempotent retry tolerance vs single-use token redemption (Part (b) concurrent multi-user last-writer-wins has no legitimate product rationale).
+  - `FAULT-12`: Preserving living-room TV sessions during forgetful-user helpdesk resets vs revoking sessions during account-compromise incident response.
+- **Note on `FAULT-08`**: `FAULT-08` (failed-login lockout) is included in the functional queue (`rounds/04/faults/FAULT-08-login-lockout-counter-and-admin-disable/`) primarily because of its unambiguous functional accounting bug (`InvalidLoginAttemptCount` double-incrementing `2 → 4`), while its sole-admin lockout policy aspect is flagged transparently as a disputed product/security policy decision.

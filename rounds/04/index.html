@@ -1,0 +1,1358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jellyfin 12.4.0 — Round 4 Developer Evidence &amp; Review Dashboard</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --surface: #ffffff;
+    --surface-2: #f0f2f6;
+    --border: #d9dee7;
+    --text: #161b22;
+    --muted: #57606a;
+    --accent: #0969da;
+    --accent-soft: #ddf4ff;
+    --ok: #1a7f37;
+    --ok-bg: #dafbe1;
+    --warn: #9a6700;
+    --warn-bg: #fff8c5;
+    --danger: #cf222e;
+    --danger-bg: #ffebe9;
+    --code-bg: #161b22;
+    --code-fg: #e6edf3;
+    --radius: 10px;
+    --shadow: 0 1px 3px rgba(16,24,40,0.06), 0 1px 2px rgba(16,24,40,0.04);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+  header {
+    background: #10151c;
+    color: #f0f6fc;
+    padding: 18px 28px;
+    border-bottom: 1px solid #2b333d;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  header h1 { margin: 0; font-size: 1.22rem; font-weight: 650; letter-spacing: -0.01em; }
+  header .meta { font-size: 0.84rem; color: #9ea7b3; margin-top: 2px; }
+  header code { background: #212832; color: #79c0ff; padding: 2px 6px; border-radius: 5px; font-size: 0.8rem; }
+  .top-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    padding: 7px 12px;
+    border-radius: 7px;
+    font-size: 0.84rem;
+    font-weight: 550;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    text-decoration: none;
+  }
+  .btn:hover { background: var(--surface-2); }
+  .btn-dark { background: #212832; color: #f0f6fc; border-color: #363f4b; }
+  .btn-dark:hover { background: #2d3643; }
+  .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn-primary:hover { background: #0757b8; }
+  .layout {
+    display: grid;
+    grid-template-columns: 310px 1fr;
+    min-height: calc(100vh - 74px);
+  }
+  aside {
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 14px;
+    overflow-y: auto;
+  }
+  .nav-tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+  .nav-tab {
+    flex: 1;
+    padding: 7px 6px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-align: center;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    border-radius: 7px;
+    cursor: pointer;
+    color: var(--muted);
+  }
+  .nav-tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .search-box {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    font-size: 0.86rem;
+    margin-bottom: 10px;
+  }
+  .fault-item {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 11px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    background: var(--surface);
+    transition: border-color 0.12s, background 0.12s;
+  }
+  .fault-item:hover { background: #f8fafc; border-color: #b8c2d0; }
+  .fault-item.active { border-color: var(--accent); background: #f0f7ff; box-shadow: inset 3px 0 0 var(--accent); }
+  .fault-item .row1 { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+  .fault-id { font-weight: 700; font-size: 0.88rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .fault-title { font-size: 0.81rem; color: var(--muted); margin-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .pills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+  .pill {
+    display: inline-block;
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 99px;
+    background: var(--surface-2);
+    color: var(--muted);
+  }
+  .pill-ui { background: var(--accent-soft); color: var(--accent); }
+  .pill-ok { background: var(--ok-bg); color: var(--ok); }
+  .pill-warn { background: var(--warn-bg); color: var(--warn); }
+  .pill-danger { background: var(--danger-bg); color: var(--danger); }
+
+  main { padding: 24px 30px 60px; max-width: 1180px; width: 100%; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px 22px;
+    margin-bottom: 18px;
+    box-shadow: var(--shadow);
+  }
+  .card h2 { margin: 0 0 10px; font-size: 1.08rem; letter-spacing: -0.01em; }
+  .card h3 { margin: 14px 0 6px; font-size: 0.94rem; color: var(--text); }
+  .detail-header { margin-bottom: 16px; }
+  .detail-header h2 { margin: 6px 0 6px; font-size: 1.35rem; line-height: 1.28; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .callout {
+    border-radius: 8px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    font-size: 0.9rem;
+  }
+  .callout.expected { background: #f2fbf5; border-color: #b6e3c2; }
+  .callout.observed { background: #fff5f5; border-color: #f4c1c5; }
+  .callout.control { background: #f0f7ff; border-color: #b6d8ff; }
+  .callout strong { display: block; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; }
+  .cmd-box {
+    background: var(--code-bg);
+    color: var(--code-fg);
+    border-radius: 8px;
+    padding: 11px 14px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.84rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+    overflow-x: auto;
+  }
+  .cmd-box code { white-space: pre-wrap; word-break: break-all; }
+  .video-wrap video {
+    width: 100%;
+    max-height: 520px;
+    border-radius: 8px;
+    background: #000;
+    border: 1px solid var(--border);
+  }
+  .thumbs { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+  .thumb {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    background: #111;
+    cursor: pointer;
+  }
+  .thumb img { width: 100%; display: block; aspect-ratio: 16/9; object-fit: cover; }
+  .thumb .cap { background: var(--surface); padding: 6px 8px; font-size: 0.76rem; color: var(--muted); font-family: ui-monospace, monospace; }
+  pre.ev-pre {
+    background: #0d1117;
+    color: #e6edf3;
+    padding: 14px;
+    border-radius: 8px;
+    overflow: auto;
+    max-height: 360px;
+    font-size: 0.79rem;
+    line-height: 1.45;
+  }
+  details.ev-details { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; background: #fafbfc; }
+  details.ev-details summary { cursor: pointer; font-weight: 600; font-size: 0.86rem; font-family: ui-monospace, monospace; }
+  ul.src-list { margin: 6px 0 0; padding-left: 18px; font-family: ui-monospace, monospace; font-size: 0.82rem; color: #24292f; }
+  ul.src-list li { margin-bottom: 4px; }
+
+  /* Independent Review Forms */
+  .review-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .dev-tabs { display: flex; gap: 8px; }
+  .dev-tab {
+    padding: 7px 14px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: var(--surface-2);
+    font-weight: 600;
+    font-size: 0.84rem;
+    cursor: pointer;
+  }
+  .dev-tab.active { background: #10151c; color: #fff; border-color: #10151c; }
+  .form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field.full { grid-column: 1 / -1; }
+  .field label { font-size: 0.82rem; font-weight: 650; color: var(--text); }
+  .field select, .field input, .field textarea {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    font-size: 0.88rem;
+    font-family: inherit;
+    background: #fff;
+    color: var(--text);
+  }
+  .field textarea { min-height: 92px; resize: vertical; }
+  .blind-notice {
+    font-size: 0.82rem;
+    color: var(--warn);
+    background: var(--warn-bg);
+    border: 1px solid #f0d77d;
+    border-radius: 7px;
+    padding: 8px 12px;
+    margin-bottom: 12px;
+  }
+  table.clean { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+  table.clean th, table.clean td { border-bottom: 1px solid var(--border); padding: 9px 10px; text-align: left; vertical-align: top; }
+  table.clean th { background: var(--surface-2); font-weight: 650; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); }
+  .lightbox {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.85);
+    display: none; align-items: center; justify-content: center; z-index: 9999; padding: 24px;
+  }
+  .lightbox.open { display: flex; }
+  .lightbox img { max-width: 96vw; max-height: 92vh; border-radius: 8px; box-shadow: 0 12px 40px rgba(0,0,0,0.5); }
+  @media (max-width: 960px) {
+    .layout { grid-template-columns: 1fr; }
+    aside { border-right: none; border-bottom: 1px solid var(--border); }
+    .grid-2, .form-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Jellyfin 12.4.0 — Round 4 Evidence &amp; Developer Triage Dashboard</h1>
+    <div class="meta">
+      Target <code>v12.4</code> (<code>83d0d0e7</code>) ·
+      <code>10</code> Consolidated Functional / Integrity / Reliability Packages ·
+      <code>5</code> Security Reports Separated for Manual Review ·
+      All Human Evaluation Fields Unanswered
+    </div>
+  </div>
+  <div class="top-actions">
+    <button class="btn btn-dark" onclick="exportReviews('dev1')">Export Dev 1 (MD)</button>
+    <button class="btn btn-dark" onclick="exportReviews('dev2')">Export Dev 2 (MD)</button>
+    <button class="btn btn-dark" onclick="exportReviews('json')">Export All (JSON)</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside>
+    <div class="nav-tabs">
+      <button class="nav-tab active" id="tab-functional" onclick="setSection('functional')">In-Scope (10)</button>
+      <button class="nav-tab" id="tab-security" onclick="setSection('security')">Security (5)</button>
+      <button class="nav-tab" id="tab-disproved" onclick="setSection('disproved')">Disproved</button>
+    </div>
+    <input type="text" class="search-box" id="searchBox" placeholder="Filter by ID, property, keyword..." oninput="renderSidebar()">
+    <div id="sidebarList"></div>
+  </aside>
+
+  <main id="mainPane"></main>
+</div>
+
+<div class="lightbox" id="lightbox" onclick="this.classList.remove('open')">
+  <img id="lightboxImg" src="" alt="Evidence screenshot">
+</div>
+
+<script>
+const PACKAGES = [
+  {
+    "dir": "FAULT-01-config-enospc-eio-divergence",
+    "id": "FAULT-01",
+    "merged_from": [
+      "R2 FAULT-01",
+      "R3 CTRL-F01"
+    ],
+    "property": "PROP-30 (rev 2)",
+    "category": "Data Integrity & Reliability",
+    "surface": "Backend / Storage (ENOSPC + dm-flakey EIO)",
+    "title": "Configuration Truncation, Live Memory/Disk Divergence & Settings Reset Under ENOSPC / EIO",
+    "plain": "Saving server settings (POST /System/Configuration) mutates live in-memory CommonConfiguration before writing system.xml in place with FileMode.Create (no temp+fsync+rename). Under ENOSPC, POST returns 500 yet live GET serves the uncommitted ServerName, system.xml is truncated mid-tag, and restart silently overwrites system.xml to defaults (ServerName='') while EnsureStartupWizardIntegrity keeps IsStartupWizardCompleted=true. Under isolated dm-flakey error_writes (no prior EROFS), buffered writes return HTTP 204 and silently vanish on reboot.",
+    "why_care": "Operators changing settings near disk capacity or on flaky storage get silent live/disk divergence after an explicit HTTP 500 and lose all custom system.xml settings on restart\u2014or lose an HTTP 204 acknowledged update across reboot.",
+    "expected": "Failed POST /System/Configuration leaves live GET and system.xml at the prior committed configuration across restarts; acknowledged 204 updates are durable.",
+    "observed": "ENOSPC: POST=500, live GET='AgonyBox-ENOSPC-UNCOMMITTED', disk system.xml truncated (12,288 B, invalid XML), post-restart ServerName='' (wizard flag restored to true). Isolated KVM dm-flakey error_writes: POST=204, live updated, post-reboot reverted to baseline.",
+    "controls": "PASS \u2014 Unconstrained container with identical 40-repository payload returned 204 and persisted 14,153 B valid XML across restart.",
+    "sources": [
+      "Emby.Server.Implementations/AppBase/BaseConfigurationManager.cs:159-172, 189-197",
+      "Emby.Server.Implementations/Serialization/MyXmlSerializer.cs:70-76",
+      "Emby.Server.Implementations/AppBase/ConfigurationHelper.cs:20-60",
+      "Emby.Server.Implementations/ApplicationHost.cs:416, 436-452"
+    ],
+    "uncertainties": "Named configs (encoding.xml) share the same pattern in source but were not executed separately. Developers may treat crash-atomic fsync+rename as optional while still viewing pre-save memory mutation on HTTP 500 as a defect.",
+    "repro_cmd": "./rounds/04/faults/FAULT-01-config-enospc-eio-divergence/reproduce",
+    "extra_cmds": [
+      "SCALEWAY_IP=<verified-host> ./rounds/04/faults/FAULT-01-config-enospc-eio-divergence/reproduce --with-kvm-eio"
+    ],
+    "has_ui": false,
+    "readme_rel": "faults/FAULT-01-config-enospc-eio-divergence/README.md",
+    "review_rel": "faults/FAULT-01-config-enospc-eio-divergence/review.md",
+    "evidence_files": [
+      {
+        "name": "kvm-direct-eio.json",
+        "rel": "faults/FAULT-01-config-enospc-eio-divergence/evidence/kvm-direct-eio.json",
+        "content": "{\n  \"boot\": \"b7ab7136-5457-4dca-9918-8de65e371c81\",\n  \"kernel\": \"6.18.68\",\n  \"links\": [\n    \"docker0\",\n    \"lo\"\n  ],\n  \"status\": \"ok\",\n  \"loaded_id\": \"sha256:995797bf87597b4247190e0034827f7887b34e75a4f603374591eab4f44172cb\",\n  \"baseline\": {\n    \"post_status\": 204,\n    \"mount_opts\": [\n      \"/dev/mapper/jf_r4_f01 /tmp/f01_eio/mnt ext4 rw,relatime 0 0\"\n    ],\n    \"xml\": {\n      \"exists\": true,\n      \"size\": 6931,\n      \"valid_xml\": true,\n      \"ServerName\": \"Sentinel-DirectEIO-Baseline\",\n      \"LibraryScanFanoutConcurrency\": \"3\",\n      \"IsStartupWizardCompleted\": \"true\"\n    }\n  },\n  \"during_error_writes\": {\n    \"post_status\": 204,\n    \"mount_opts\": [\n      \"/dev/mapper/jf_r4_f01 /tmp/f01_eio/mnt ext4 rw,relatime 0 0\"\n    ],\n    \"live_ServerName\": \"Sentinel-DirectEIO-AttemptedUpdate\",\n    \"live_Fanout\": 7\n  },\n  \"post_remount_xml_before_boot\": {\n    \"exists\": true,\n    \"size\": 6931,\n    \"valid_xml\": true,\n    \"ServerName\": \"Sentinel-DirectEIO-Baseline\",\n    \"LibraryScanFanoutConcurrency\": \"3\",\n    \"IsStartupWizardCompleted\": \"true\"\n  },\n  \"after_reboot\": {\n    \"ServerName\": \"Sentinel-DirectEIO-Baseline\",\n    \"LibraryScanFanoutConcurrency\": 3,\n    \"xml\": {\n      \"exists\": true,\n      \"size\": 6931,\n      \"valid_xml\": true,\n      \"ServerName\": \"Sentinel-DirectEIO-Baseline\",\n      \"LibraryScanFanoutConcurrency\": \"3\",\n      \"IsStartupWizardCompleted\": \"true\"\n    }\n  },\n  \"reproduced_silent_204_loss\": true\n}\n"
+      },
+      {
+        "name": "run-summary.json",
+        "rel": "faults/FAULT-01-config-enospc-eio-divergence/evidence/run-summary.json",
+        "content": "{\n  \"fault_id\": \"FAULT-01\",\n  \"property_id\": \"PROP-30\",\n  \"target_version\": \"12.4.0\",\n  \"target_commit\": \"83d0d0e7f76e23e2e085c8ff67d28b772d35967d\",\n  \"target_image\": \"jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771\",\n  \"elapsed_s\": 44.25,\n  \"control\": {\n    \"passed\": true,\n    \"post_status\": 204,\n    \"live_server_name\": \"Control-LargePayload-Saved\",\n    \"post_restart_server_name\": \"Control-LargePayload-Saved\",\n    \"xml_before_restart\": {\n      \"exists\": true,\n      \"size\": 14153,\n      \"valid_xml\": true,\n      \"root_tag\": \"ServerConfiguration\",\n      \"server_name\": \"Control-LargePayload-Saved\",\n      \"wizard_completed\": \"true\",\n      \"ui_culture\": \"en-GB\",\n      \"tail\": \"cessThreads>\\n  </TrickplayOptions>\\n  <EnableLegacyAuthorization>false</EnableLegacyAuthorization>\\n</ServerConfiguration>\"\n    },\n    \"xml_after_restart\": {\n      \"exists\": true,\n      \"size\": 14153,\n      \"valid_xml\": true,\n      \"root_tag\": \"ServerConfiguration\",\n      \"server_name\": \"Control-LargePayload-Saved\",\n      \"wizard_completed\": \"true\",\n      \"ui_culture\": \"en-GB\",\n      \"tail\": \"cessThreads>\\n  </TrickplayOptions>\\n  <EnableLegacyAuthorization>false</EnableLegacyAuthorization>\\n</ServerConfiguration>\"\n    }\n  },\n  \"enospc_arm\": {\n    \"reproduced\": true,\n    \"df_after_fill_kb\": \"1024 1020 4\",\n    \"baseline_xml\": {\n      \"exists\": true,\n      \"size\": 6922,\n      \"valid_xml\": true,\n      \"root_tag\": \"ServerConfiguration\",\n      \"server_name\": \"Sentinel-Baseline\",\n      \"wizard_completed\": \"true\",\n      \"ui_culture\": \"en-US\",\n      \"tail\": \"cessThreads>\\n  </TrickplayOptions>\\n  <EnableLegacyAuthorization>false</EnableLegacyAuthorization>\\n</ServerConfiguration>\"\n    },\n    \"enospc_post_status\": 500,\n    \"enospc_post_body\": \"Error processing request.\",\n    \"live_get_status\": 200,\n    \"live_server_name_after_500\": \"AgonyBox-ENOSPC-UNCOMMITTED\",\n    \"live_fanout_after_500\": 7,\n    \"disk_xml_after_500\": {\n      \"exists\": true,\n      \"size\": 12288,\n      \"valid_xml\": false,\n      \"error\": \"no element found: line 341, column 14\",\n      \"tail\": \"gins/repo-38/manifest.json</Url>\\n      <Enabled>true</Enabled>\\n    </RepositoryInfo>\\n    <RepositoryInfo>\\n      <Name>Re\"\n    },\n    \"post_restart_public_server_name\": \"9c77e2154946\",\n    \"post_restart_config_server_name\": \"\",\n    \"post_restart_wizard_completed\": true,\n    \"post_restart_xml\": {\n      \"exists\": true,\n      \"size\": 6442,\n      \"valid_xml\": true,\n      \"root_tag\": \"ServerConfiguration\",\n      \"server_name\": \"\",\n      \"wizard_completed\": \"true\",\n      \"ui_culture\": \"en-US\",\n      \"tail\": \"cessThreads>\\n  </TrickplayOptions>\\n  <EnableLegacyAuthorization>false</EnableLegacyAuthorization>\\n</ServerConfiguration>\"\n    }\n  },\n  \"kvm_direct_eio_note\": \"Vector B (isolated dm-flakey error_writes without prior POST /Users/New EROFS confound) requires a disposable NixOS KVM guest ($SCALEWAY_IP) and demonstrates buffered HTTP 204 silent write loss across reboot (see evidence/kvm-direct-eio.json).\",\n  \"reproduced\": true\n}\n"
+      },
+      {
+        "name": "stdout-kvm-eio.txt",
+        "rel": "faults/FAULT-01-config-enospc-eio-divergence/evidence/stdout-kvm-eio.txt",
+        "content": "\n==============================================================================\nFAULT-01 (PROP-30): Config ENOSPC Truncation, Live Memory/Disk Divergence & Settings Reset\nTarget: Jellyfin 12.4.0 (jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771)\n==============================================================================\n\n[KVM] Dispatching isolated dm-flakey error_writes arm to offline NixOS KVM guest on $SCALEWAY_IP...\n{\n  \"boot\": \"b7ab7136-5457-4dca-9918-8de65e371c81\",\n  \"kernel\": \"6.18.68\",\n  \"links\": [\n    \"docker0\",\n    \"lo\"\n  ],\n  \"status\": \"ok\",\n  \"loaded_id\": \"sha256:995797bf87597b4247190e0034827f7887b34e75a4f603374591eab4f44172cb\",\n  \"baseline\": {\n    \"post_status\": 204,\n    \"mount_opts\": [\n      \"/dev/mapper/jf_r4_f01 /tmp/f01_eio/mnt ext4 rw,relatime 0 0\"\n    ],\n    \"xml\": {\n      \"exists\": true,\n      \"size\": 6931,\n      \"valid_xml\": true,\n      \"ServerName\": \"Sentinel-DirectEIO-Baseline\",\n      \"LibraryScanFanoutConcurrency\": \"3\",\n      \"IsStartupWizardCompleted\": \"true\"\n    }\n  },\n  \"during_error_writes\": {\n    \"post_status\": 204,\n    \"mount_opts\": [\n      \"/dev/mapper/jf_r4_f01 /tmp/f01_eio/mnt ext4 rw,relatime 0 0\"\n    ],\n    \"live_ServerName\": \"Sentinel-DirectEIO-AttemptedUpdate\",\n    \"live_Fanout\": 7\n  },\n  \"post_remount_xml_before_boot\": {\n    \"exists\": true,\n    \"size\": 6931,\n    \"valid_xml\": true,\n    \"ServerName\": \"Sentinel-DirectEIO-Baseline\",\n    \"LibraryScanFanoutConcurrency\": \"3\",\n    \"IsStartupWizardCompleted\": \"true\"\n  },\n  \"after_reboot\": {\n    \"ServerName\": \"Sentinel-DirectEIO-Baseline\",\n    \"LibraryScanFanoutConcurrency\": 3,\n    \"xml\": {\n      \"exists\": true,\n      \"size\": 6931,\n      \"valid_xml\": true,\n      \"ServerName\": \"Sentinel-DirectEIO-Baseline\",\n      \"LibraryScanFanoutConcurrency\": \"3\",\n      \"IsStartupWizardCompleted\": \"true\"\n    }\n  },\n  \"reproduced_silent_204_loss\": true\n}\n"
+      },
+      {
+        "name": "stdout.txt",
+        "rel": "faults/FAULT-01-config-enospc-eio-divergence/evidence/stdout.txt",
+        "content": "\n==============================================================================\nFAULT-01 (PROP-30): Config ENOSPC Truncation, Live Memory/Disk Divergence & Settings Reset\nTarget: Jellyfin 12.4.0 (jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771)\n==============================================================================\n\n[1/2] Running passing control (unconstrained /config/config with identical large payload)...\n      Control POST=204, live ServerName='Control-LargePayload-Saved', post-restart ServerName='Control-LargePayload-Saved', xml_valid=True (14153 B)\n[2/2] Running ENOSPC trigger arm (1 MiB tmpfs on /config/config, 4 KiB left free)...\n      Baseline committed: ServerName='Sentinel-Baseline', size=6922 B, valid_xml=True\n      Tmpfs after fill (1K-blocks total used avail): 1024 1020 4\n      Under ENOSPC: POST=500, live GET ServerName='AgonyBox-ENOSPC-UNCOMMITTED', disk valid_xml=False size=12288 B tail='nfo>\\n    <RepositoryInfo>\\n      <Name>Re'\n      After space freed + restart: GET ServerName='', Public ServerName='9c77e2154946', IsStartupWizardCompleted=True, xml_valid=True (6442 B)\n\n------------------------------------------------------------------------------\nCONTROL   : PASS \u2014 Unconstrained /config/config with identical 40-repo payload\n            POST=204, persisted ServerName='Control-LargePayload-Saved' (14153 B valid XML)\nEXPECTED  : POST returns 5xx; live GET continues returning 'Sentinel-Baseline'; system.xml stays valid XML; settings survive restart.\nACTUAL    : POST=500; live GET returned uncommitted 'AgonyBox-ENOSPC-UNCOMMITTED'; system.xml corrupted on disk (valid_xml=False, size=12288 B, error=no element found: line 341, column 14); post-restart ServerName reset to '' (IsStartupWizardCompleted=True).\nVERDICT   : DEFECT REPRODUCED\n------------------------------------------------------------------------------\n\n"
+      },
+      {
+        "name": "system_xml_truncated.txt",
+        "rel": "faults/FAULT-01-config-enospc-eio-divergence/evidence/system_xml_truncated.txt",
+        "content": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ServerConfiguration xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\">\n  <LogFileRetentionDays>3</LogFileRetentionDays>\n  <IsStartupWizardCompleted>true</IsStartupWizardCompleted>\n  <EnableMetrics>false</EnableMetrics>\n  <EnableNormalizedItemByNameIds>true</EnableNormalizedItemByNameIds>\n  <IsPortAuthorized>true</IsPortAuthorized>\n  <QuickConnectAvailable>true</QuickConnectAvailable>\n  <EnableCaseSensitiveItemIds>true</EnableCaseSensitiveItemIds>\n  <DisableLiveTvChannelUserDataName>true</DisableLiveTvChannelUserDataName>\n  <MetadataPath />\n  <PreferredMetadataLanguage>en</PreferredMetadataLanguage>\n  <MetadataCountryCode>US</MetadataCountryCode>\n  <SortReplaceCharacters>\n    <string>.</string>\n    <string>+</string>\n    <string>%</string>\n  </SortReplaceCharacters>\n  <SortRemoveCharacters>\n    <string>,</string>\n    <string>&amp;</string>\n    <string>-</string>\n    <string>{</string>\n    <string>}</string>\n    <string>'</string>\n  </SortRemoveCharacters>\n  <SortRemoveWords>\n    <string>the</string>\n    <string>a</string>\n    <string>an</string>\n  </SortRemoveWords>\n  <MinResumePct>5</MinResumePct>\n  <MaxResumePct>90</MaxResumePct>\n  <MinResumeDurationSeconds>300</MinResumeDurationSeconds>\n  <MinAudiobookResume>5</MinAudiobookResume>\n  <MaxAudiobookResume>5</MaxAudiobookResume>\n  <InactiveSessionThreshold>0</InactiveSessionThreshold>\n  <LibraryMonitorDelay>60</LibraryMonitorDelay>\n  <LibraryUpdateDuration>30</LibraryUpdateDuration>\n  <CacheSize>1200</CacheSize>\n  <ImageSavingConvention>Legacy</ImageSavingConvention>\n  <MetadataOptions>\n    <MetadataOptions>\n      <ItemType>Book</ItemType>\n      <DisabledMetadataSavers />\n      <LocalMetadataReaderOrder />\n      <DisabledMetadataFetchers />\n      <MetadataFetcherOrder />\n      <DisabledImageFetchers />\n      <ImageFetcherOrder />\n    </MetadataOptions>\n    <MetadataOptions>\n      <ItemType>Movie</ItemType>\n      <DisabledMetadataSavers />\n      <LocalMetadataReaderOrder />\n      <DisabledMetadataFetchers />\n      <MetadataFetcherOrder />\n      <DisabledImageFetchers />\n      <ImageFetcherOrder />\n    </MetadataOptions>\n    <MetadataOptions>\n      <ItemType>MusicVideo</ItemType>\n      <DisabledMetadataSavers />\n      <LocalMetadataReaderOrder />\n      <DisabledMetadataFetchers>\n        <string>The Open Movie Database</string>\n      </DisabledMetadataFetchers>\n      <MetadataFetcherOrder />\n      <DisabledImageFetchers>\n        <string>The Open Movie Database</string>\n      </DisabledImageFetchers>\n      <ImageFetcherOrder />\n    </MetadataOptions>\n    <MetadataOptions>\n      <ItemType>Series</ItemType>\n      <DisabledMetadataSavers />\n      <LocalMetadataReaderOrder />\n      <DisabledMetadataFetchers />\n      <MetadataFetcherOrder />\n      <DisabledImageFetchers />\n      <ImageFetcherOrder />\n    </MetadataOptions>\n    <MetadataOptions>\n      <ItemType>MusicAlbum</ItemType>\n      <DisabledMetadataSavers />\n      <LocalMetadataReaderOrder />\n      <DisabledMetadataFetchers>\n        <string>TheAudioDB</string>\n      </DisabledMetadataFetchers>\n      <MetadataFetcherOrder />\n      <DisabledImageFetchers />\n      <ImageFetcherOrder />\n    </MetadataOptions>\n    <MetadataOptions>\n      <ItemType>MusicArtist</ItemType>\n      <DisabledMetadataSavers />\n      <LocalMetadataReaderOrder />\n      <DisabledMetadataFetchers>\n        <string>TheAudioDB</string>\n      </DisabledMetadataFetchers>\n      <MetadataFetcherOrder />\n      <DisabledImageFetchers />\n      <ImageFetcherOrder />\n    </MetadataOptions>\n    <MetadataOptions>\n      <ItemType>BoxSet</ItemType>\n      <DisabledMetadataSavers />\n      <LocalMetadataReaderOrder />\n      <DisabledMetadataFetchers />\n      <MetadataFetcherOrder />\n      <DisabledImageFetchers />\n      <ImageFetcherOrder />\n    </MetadataOptions>\n    <MetadataOptions>\n      <ItemType>Season</ItemType>\n      <DisabledMetadataSavers />\n      <LocalMetadataReaderOrder />\n      <DisabledMetadataFetchers />\n      <MetadataFetcherOrder />\n      <DisabledImageFetchers />\n      <ImageFetcherOrder />\n    </MetadataOptions>\n    <MetadataOptions>\n      <ItemType>Episode</ItemType>\n      <DisabledMetadataSavers />\n      <LocalMetadataReaderOrder />\n      <DisabledMetadataFetchers />\n      <MetadataFetcherOrder />\n      <DisabledImageFetchers />\n      <ImageFetcherOrder />\n    </MetadataOptions>\n  </MetadataOptions>\n  <SkipDeserializationForBasicTypes>true</SkipDeserializationForBasicTypes>\n  <ServerName>AgonyBox-ENOSPC-UNCOMMITTED</ServerName>\n  <UICulture>en-GB</UICulture>\n  <SaveMetadataHidden>false</SaveMetadataHidden>\n  <ContentTypes />\n  <RemoteClientBitrateLimit>0</RemoteClientBitrateLimit>\n  <EnableFolderView>false</EnableFolderView>\n  <EnableGroupingMoviesIntoCollections>false</EnableGroupingMoviesIntoCollections>\n  <EnableGroupingShowsIntoCollections>false</EnableGroupingShowsIntoCollections>\n  <DisplaySpecialsWithinSeasons>true</DisplaySpecialsWithinSeasons>\n  <CodecsUsed />\n  <PluginRepositories>\n    <RepositoryInfo>\n      <Name>ReproRepo-00</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-00/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-01</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-01/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-02</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-02/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-03</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-03/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-04</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-04/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-05</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-05/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-06</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-06/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-07</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-07/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-08</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-08/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-09</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-09/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-10</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-10/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-11</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-11/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-12</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-12/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-13</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-13/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-14</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-14/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-15</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-15/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-16</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-16/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-17</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-17/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-18</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-18/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-19</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-19/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-20</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-20/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-21</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-21/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-22</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-22/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-23</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-23/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-24</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-24/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-25</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-25/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-26</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-26/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-27</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-27/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-28</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-28/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-29</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-29/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-30</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-30/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-31</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-31/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-32</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-32/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-33</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-33/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-34</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-34/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-35</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-35/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-36</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-36/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-37</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-37/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>ReproRepo-38</Name>\n      <Url>https://example.invalid/jellyfin/plugins/repo-38/manifest.json</Url>\n      <Enabled>true</Enabled>\n    </RepositoryInfo>\n    <RepositoryInfo>\n      <Name>Re"
+      }
+    ],
+    "videos": [],
+    "images": [],
+    "readme_len": 12392
+  },
+  {
+    "dir": "FAULT-02-backup-restore-non-atomic-wipe",
+    "id": "FAULT-02",
+    "merged_from": [
+      "R2 FAULT-02",
+      "R3 CTRL-F02"
+    ],
+    "property": "PROP-15 (rev 2)",
+    "category": "Data Integrity & Recovery",
+    "surface": "Backend / CLI (--restore-archive)",
+    "title": "Non-Atomic Backup Restore Overwrites Live Config and Wipes jellyfin.db to Zero Users/Items",
+    "plain": "BackupService.RestoreBackupAsync extracts Config/Data with overwrite:true before checking whether Database/HistoryRow.json exists, then runs PurgeDatabase outside a wrapping SQLite transaction before parsing Database/*.json. Missing HistoryRow.json leaves a split-brain server (backup system.xml + live DB); truncated or omitted BaseItems.json leaves 0 users and 0 items with StartupWizardCompleted=true. Missing manifest.json IS rejected safely, and a subsequent valid restore recovers 100%.",
+    "why_care": "A corrupt backup zip (or crash/ENOSPC between PurgeDatabase and SaveChangesAsync on a valid archive) destroys a healthy server's configuration and wipes all users and library items.",
+    "expected": "Failed --restore-archive leaves prior S_live config and database untouched (all-or-nothing).",
+    "observed": "Missing HistoryRow.json -> split-brain (system.xml='BackupBox' + users=['live_admin']); truncated & omitted BaseItems.json -> 0 users, 0 BaseItems, boots 'Healthy' with StartupWizardCompleted=true.",
+    "controls": "PASS (3/3) \u2014 Valid A_good.zip restored cleanly; missing manifest.json left S_live 100% untouched; subsequent valid restore on wiped state recovered 100%.",
+    "sources": [
+      "Jellyfin.Server.Implementations/FullSystemBackup/BackupService.cs:88-252 (L101-125 manifest, L153-157 overwrite, L166-179 HistoryRow, L204 PurgeDatabase, L246 SaveChangesAsync)",
+      "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/SqliteDatabaseProvider.cs:394-412",
+      "Jellyfin.Server/Program.cs:205-212"
+    ],
+    "uncertainties": "Corrupt archives require operator input, though the identical non-transactional PurgeDatabase -> SaveChangesAsync window applies if SIGKILL/ENOSPC interrupts a valid restore (not separately injected in R4).",
+    "repro_cmd": "./rounds/04/faults/FAULT-02-backup-restore-non-atomic-wipe/reproduce",
+    "extra_cmds": [],
+    "has_ui": false,
+    "readme_rel": "faults/FAULT-02-backup-restore-non-atomic-wipe/README.md",
+    "review_rel": "faults/FAULT-02-backup-restore-non-atomic-wipe/review.md",
+    "evidence_files": [
+      {
+        "name": "run-summary.json",
+        "rel": "faults/FAULT-02-backup-restore-non-atomic-wipe/evidence/run-summary.json",
+        "content": "{\n  \"fault_id\": \"FAULT-02\",\n  \"property_id\": \"PROP-15\",\n  \"target_version\": \"12.4.0\",\n  \"target_commit\": \"83d0d0e7f76e23e2e085c8ff67d28b772d35967d\",\n  \"target_image\": \"jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771\",\n  \"elapsed_s\": 476.41,\n  \"s_live_baseline\": {\n    \"system_xml_server_name\": \"LiveBox\",\n    \"system_xml_wizard_completed\": \"true\",\n    \"system_xml_valid\": true,\n    \"users\": [\n      \"live_admin\"\n    ],\n    \"user_count\": 1,\n    \"baseitems_count\": 7,\n    \"sqlite_integrity\": \"ok\"\n  },\n  \"controls\": {\n    \"valid_restore\": {\n      \"arm\": \"ctrl_good\",\n      \"archive\": \"A_good.zip\",\n      \"expect_restore_ok\": true,\n      \"restore_booted\": true,\n      \"restore_error\": \"\",\n      \"normal_restart_booted\": true,\n      \"public_server_name\": \"BackupBox\",\n      \"public_startup_wizard_completed\": true,\n      \"login_ok\": true,\n      \"disk_after_restore\": {\n        \"system_xml_server_name\": \"BackupBox\",\n        \"system_xml_wizard_completed\": \"true\",\n        \"system_xml_valid\": true,\n        \"users\": [\n          \"backup_admin\"\n        ],\n        \"user_count\": 1,\n        \"baseitems_count\": 7,\n        \"sqlite_integrity\": \"ok\"\n      },\n      \"disk_after_normal_restart\": {\n        \"system_xml_server_name\": \"BackupBox\",\n        \"system_xml_wizard_completed\": \"true\",\n        \"system_xml_valid\": true,\n        \"users\": [\n          \"backup_admin\"\n        ],\n        \"user_count\": 1,\n        \"baseitems_count\": 7,\n        \"sqlite_integrity\": \"ok\"\n      },\n      \"key_log_lines\": [\n        \"[12:00:19.912] [INF] [9] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Read backup of BaseItemMetadataFields\",\n        \"[12:00:19.912] [INF] [9] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore backup of BaseItemMetadataFields\",\n        \"[12:00:19.912] [INF] [9] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Prepared to restore 0 entries for BaseItemMetadataFields\",\n        \"[12:00:19.912] [INF] [9] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Read backup of BaseItemTrailerTypes\",\n        \"[12:00:19.912] [INF] [9] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore backup of BaseItemTrailerTypes\",\n        \"[12:00:19.912] [INF] [9] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Prepared to restore 0 entries for BaseItemTrailerTypes\",\n        \"[12:00:19.912] [INF] [9] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Read backup of KeyframeData\",\n        \"[12:00:19.913] [INF] [9] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore backup of KeyframeData\",\n        \"[12:00:19.913] [INF] [9] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Prepared to restore 0 entries for KeyframeData\",\n        \"[12:00:19.913] [INF] [9] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Try restore Database\",\n        \"[12:00:20.221] [INF] [9] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restored database\",\n        \"[12:00:20.223] [INF] [9] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restored Jellyfin system from 12/23/2026 11:59:57 +00:00\"\n      ]\n    },\n    \"missing_manifest_prewrite_guard\": {\n      \"arm\": \"ctrl_no_manifest\",\n      \"archive\": \"A_no_manifest.zip\",\n      \"expect_restore_ok\": false,\n      \"restore_booted\": false,\n      \"restore_error\": \"Jellyfin not ready within 75.0s (last=(503, ''))\",\n      \"normal_restart_booted\": true,\n      \"public_server_name\": \"LiveBox\",\n      \"public_startup_wizard_completed\": true,\n      \"login_ok\": true,\n      \"disk_after_restore\": {\n        \"system_xml_server_name\": \"LiveBox\",\n        \"system_xml_wizard_completed\": \"true\",\n        \"system_xml_valid\": true,\n        \"users\": [\n          \"live_admin\"\n        ],\n        \"user_count\": 1,\n        \"baseitems_count\": 7,\n        \"sqlite_integrity\": \"ok\"\n      },\n      \"disk_after_normal_restart\": {\n        \"system_xml_server_name\": \"LiveBox\",\n        \"system_xml_wizard_completed\": \"true\",\n        \"system_xml_valid\": true,\n        \"users\": [\n          \"live_admin\"\n        ],\n        \"user_count\": 1,\n        \"baseitems_count\": 7,\n        \"sqlite_integrity\": \"ok\"\n      },\n      \"key_log_lines\": [\n        \"[12:00:36.863] [INF] [9] Main: Arguments: [\\\"/jellyfin/jellyfin.dll\\\", \\\"--restore-archive\\\", \\\"/config/data/backups/A_no_manifest.zip\\\"]\",\n        \"[12:00:37.804] [WRN] [9] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Begin restoring system to /config/data/backups/A_no_manifest.zip\",\n        \"[12:00:37.804] [INF] [9] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Storage path `/config/data` (Fixed) successfully checked with 22.6GiB free which is over the minimum of 2GiB.\",\n        \"[12:00:37.804] [INF] [9] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Storage path `/cache` (Fixed) successfully checked with 22.6GiB free which is over the minimum of 2GiB.\",\n        \"[12:00:37.804] [INF] [9] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Storage path `/config` (Fixed) successfully checked with 22.6GiB free which is over the minimum of 2GiB.\",\n        \"System.NotSupportedException: The loaded archive '/config/data/backups/A_no_manifest.zip' does not appear to be a Jellyfin backup as its missing the 'manifest.json'.\",\n        \"at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)\",\n        \"at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)\",\n        \"[12:00:41.556] [ERR] [16] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.9718ms with message 'Server is could not complete startup. Check logs.'\",\n        \"[12:00:46.667] [ERR] [13] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.0582ms with message 'Server is could not complete startup. Check logs.'\",\n        \"[12:01:16.710] [ERR] [16] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.0029ms with message 'Server is could not complete startup. Check logs.'\",\n        \"[12:01:46.755] [ERR] [16] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.0025ms with message 'Server is could not complete startup. Check logs.'\"\n      ]\n    },\n    \"valid_recovery_after_wipe\": {\n      \"arm\": \"ctrl_recover_after_wipe\",\n      \"archive\": \"A_good.zip\",\n      \"expect_restore_ok\": true,\n      \"restore_booted\": true,\n      \"restore_error\": \"\",\n      \"normal_restart_booted\": true,\n      \"public_server_name\": \"BackupBox\",\n      \"public_startup_wizard_completed\": true,\n      \"login_ok\": true,\n      \"disk_after_restore\": {\n        \"system_xml_server_name\": \"BackupBox\",\n        \"system_xml_wizard_completed\": \"true\",\n        \"system_xml_valid\": true,\n        \"users\": [\n          \"backup_admin\"\n        ],\n        \"user_count\": 1,\n        \"baseitems_count\": 7,\n        \"sqlite_integrity\": \"ok\"\n      },\n      \"disk_after_normal_restart\": {\n        \"system_xml_server_name\": \"BackupBox\",\n        \"system_xml_wizard_completed\": \"true\",\n        \"system_xml_valid\": true,\n        \"users\": [\n          \"backup_admin\"\n        ],\n        \"user_count\": 1,\n        \"baseitems_count\": 7,\n        \"sqlite_integrity\": \"ok\"\n      },\n      \"key_log_lines\": [\n        \"[12:07:17.348] [INF] [14] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Read backup of BaseItemMetadataFields\",\n        \"[12:07:17.348] [INF] [14] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore backup of BaseItemMetadataFields\",\n        \"[12:07:17.348] [INF] [14] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Prepared to restore 0 entries for BaseItemMetadataFields\",\n        \"[12:07:17.348] [INF] [14] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Read backup of BaseItemTrailerTypes\",\n        \"[12:07:17.348] [INF] [14] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore backup of BaseItemTrailerTypes\",\n        \"[12:07:17.348] [INF] [14] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Prepared to restore 0 entries for BaseItemTrailerTypes\",\n        \"[12:07:17.348] [INF] [14] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Read backup of KeyframeData\",\n        \"[12:07:17.348] [INF] [14] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore backup of KeyframeData\",\n        \"[12:07:17.348] [INF] [14] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Prepared to restore 0 entries for KeyframeData\",\n        \"[12:07:17.348] [INF] [14] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Try restore Database\",\n        \"[12:07:17.596] [INF] [14] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restored database\",\n        \"[12:07:17.599] [INF] [14] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restored Jellyfin system from 12/23/2026 11:59:57 +00:00\"\n      ]\n    },\n    \"all_passed\": true\n  },\n  \"violations\": {\n    \"missing_historyrow_split_brain\": {\n      \"arm\": \"viol_no_history\",\n      \"archive\": \"A_no_history.zip\",\n      \"expect_restore_ok\": false,\n      \"restore_booted\": false,\n      \"restore_error\": \"Jellyfin not ready within 75.0s (last=(503, ''))\",\n      \"normal_restart_booted\": true,\n      \"public_server_name\": \"BackupBox\",\n      \"public_startup_wizard_completed\": true,\n      \"login_ok\": true,\n      \"disk_after_restore\": {\n        \"system_xml_server_name\": \"BackupBox\",\n        \"system_xml_wizard_completed\": \"true\",\n        \"system_xml_valid\": true,\n        \"users\": [\n          \"live_admin\"\n        ],\n        \"user_count\": 1,\n        \"baseitems_count\": 7,\n        \"sqlite_integrity\": \"ok\"\n      },\n      \"disk_after_normal_restart\": {\n        \"system_xml_server_name\": \"BackupBox\",\n        \"system_xml_wizard_completed\": \"true\",\n        \"system_xml_valid\": true,\n        \"users\": [\n          \"live_admin\"\n        ],\n        \"user_count\": 1,\n        \"baseitems_count\": 7,\n        \"sqlite_integrity\": \"ok\"\n      },\n      \"key_log_lines\": [\n        \"[12:02:18.162] [INF] [10] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore and override /config/root/default/BackupMovies/options.xml\",\n        \"[12:02:18.163] [INF] [10] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Restore and override /config/root/default/BackupMovies/media.mblink\",\n        \"[12:02:18.163] [INF] [10] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: Begin restoring Database\",\n        \"[12:02:18.164] [INF] [10] Jellyfin.Server.Implementations.FullSystemBackup.BackupService: No backup of the history table in archive. This is required for Jellyfin operation\",\n        \"System.InvalidOperationException: Cannot restore backup that has no History data.\",\n        \"at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)\",\n        \"at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)\",\n        \"at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)\",\n        \"[12:02:21.227] [ERR] [8] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 11.398ms with message 'Server is could not complete startup. Check logs.'\",\n        \"[12:02:26.311] [ERR] [8] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.059ms with message 'Server is could not complete startup. Check logs.'\",\n        \"[12:02:56.350] [ERR] [16] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.0032ms with message 'Server is could not complete startup. Check logs.'\",\n        \"[12:03:26.425] [ERR] [8] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.0037ms with message 'Server is could not complete startup. Check logs.'\"\n      ]\n    },\n    \"truncated_baseitems_wipe\": {\n      \"arm\": \"viol_trunc_baseitems\",\n      \"archive\": \"A_trunc_items.zip\",\n      \"expect_restore_ok\": false,\n      \"restore_booted\": false,\n      \"restore_error\": \"Jellyfin not ready within 75.0s (last=(503, ''))\",\n      \"normal_restart_booted\": true,\n      \"public_server_name\": \"BackupBox\",\n      \"public_startup_wizard_completed\": true,\n      \"login_ok\": false,\n      \"disk_after_restore\": {\n        \"system_xml_server_name\": \"BackupBox\",\n        \"system_xml_wizard_completed\": \"true\",\n        \"system_xml_valid\": true,\n        \"users\": [],\n        \"user_count\": 0,\n        \"baseitems_count\": 0,\n        \"sqlite_integrity\": \"ok\"\n      },\n      \"disk_after_normal_restart\": {\n        \"system_xml_server_name\": \"BackupBox\",\n        \"system_xml_wizard_completed\": \"true\",\n        \"system_xml_valid\": true,\n        \"users\": [],\n        \"user_count\": 0,\n        \"baseitems_count\": 2,\n        \"sqlite_integrity\": \"ok\"\n      },\n      \"key_log_lines\": [\n        \"---> System.Text.Json.JsonReaderException: Expected end of string, but instead reached end of data. LineNumber: 0 | BytePositionInLine: 7912.\",\n        \"at System.Text.Json.ThrowHelper.ThrowJsonReaderException(Utf8JsonReader& json, ExceptionResource resource, Byte nextByte, ReadOnlySpan`1 bytes)\",\n        \"at System.Text.Json.ThrowHelper.ReThrowWithPath(ReadStack& state, JsonReaderException ex)\",\n        \"at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)\",\n        \"at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)\",\n        \"at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)\",\n        \"at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)\",\n        \"at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)\",\n        \"[12:04:00.380] [ERR] [7] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 1.5214ms with message 'Server is could not complete startup. Check logs.'\",\n        \"[12:04:05.461] [ERR] [10] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.0854ms with message 'Server is could not complete startup. Check logs.'\",\n        \"[12:04:35.512] [ERR] [7] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.0085ms with message 'Server is could not complete startup. Check logs.'\",\n        \"[12:05:05.572] [ERR] [8] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.0039ms with message 'Server is could not complete startup. Check logs.'\"\n      ]\n    },\n    \"omitted_baseitems_wipe\": {\n      \"arm\": \"viol_omit_baseitems\",\n      \"archive\": \"A_omit_items.zip\",\n      \"expect_restore_ok\": false,\n      \"restore_booted\": false,\n      \"restore_error\": \"Jellyfin not ready within 75.0s (last=(503, ''))\",\n      \"normal_restart_booted\": true,\n      \"public_server_name\": \"BackupBox\",\n      \"public_startup_wizard_completed\": true,\n      \"login_ok\": false,\n      \"disk_after_restore\": {\n        \"system_xml_server_name\": \"BackupBox\",\n        \"system_xml_wizard_completed\": \"true\",\n        \"system_xml_valid\": true,\n        \"users\": [],\n        \"user_count\": 0,\n        \"baseitems_count\": 0,\n        \"sqlite_integrity\": \"ok\"\n      },\n      \"disk_after_normal_restart\": {\n        \"system_xml_server_name\": \"BackupBox\",\n        \"system_xml_wizard_completed\": \"true\",\n        \"system_xml_valid\": true,\n        \"users\": [],\n        \"user_count\": 0,\n        \"baseitems_count\": 2,\n        \"sqlite_integrity\": \"ok\"\n      },\n      \"key_log_lines\": [\n        \"---> Microsoft.Data.Sqlite.SqliteException (0x80004005): SQLite Error 19: 'FOREIGN KEY constraint failed'.\",\n        \"at Microsoft.Data.Sqlite.SqliteException.ThrowExceptionForRC(Int32 rc, sqlite3 db)\",\n        \"Microsoft.EntityFrameworkCore.DbUpdateException: An error occurred while saving the entity changes. See the inner exception for details.\",\n        \"---> Microsoft.Data.Sqlite.SqliteException (0x80004005): SQLite Error 19: 'FOREIGN KEY constraint failed'.\",\n        \"at Microsoft.Data.Sqlite.SqliteException.ThrowExceptionForRC(Int32 rc, sqlite3 db)\",\n        \"at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)\",\n        \"at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)\",\n        \"at Jellyfin.Server.Implementations.FullSystemBackup.BackupService.RestoreBackupAsync(String archivePath)\",\n        \"[12:05:40.640] [ERR] [11] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.6982ms with message 'Server is could not complete startup. Check logs.'\",\n        \"[12:05:45.701] [ERR] [16] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy completed after 0.0544ms with message 'Server is could not complete startup. Check logs.'\",\n        \"[12:06:15.762] [ERR] [7] Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService: Health check StartupCheck with status Unhealthy \n... [truncated in inline viewer; inspect full file in evidence/]"
+      },
+      {
+        "name": "stdout.txt",
+        "rel": "faults/FAULT-02-backup-restore-non-atomic-wipe/evidence/stdout.txt",
+        "content": "==============================================================================\nFAULT-02 (PROP-15): Non-Atomic Backup Restore Split-Brain Config & Zero-Row DB Wipe\nTarget: Jellyfin 12.4.0 (jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771)\n==============================================================================\n\n[1/6] Creating valid backup archive A_good.zip from S_backup (BackupBox / backup_admin)...\n      Created A_good.zip (17418 B, 44 entries)\n[2/6] Building clean S_live template (LiveBox / live_admin)...\n      S_live baseline: {'system_xml_server_name': 'LiveBox', 'system_xml_wizard_completed': 'true', 'system_xml_valid': True, 'users': ['live_admin'], 'user_count': 1, 'baseitems_count': 7, 'sqlite_integrity': 'ok'}\n[3/6] Control A: Valid archive restore (A_good.zip)...\n      ctrl_good: booted=True, server='BackupBox', users=['backup_admin'], login_ok=True\n[4/6] Control B (CTRL-F02-a): Missing manifest.json (pre-write validation)...\n      ctrl_no_manifest: server='LiveBox', users=['live_admin'], baseitems=7\n[5/6] Violation 1: Missing Database/HistoryRow.json (split-brain) & Violation 2: Truncated/Omitted BaseItems.json (0-row wipe)...\n      viol_no_history: server='BackupBox' (was LiveBox!), users=['live_admin']\n      viol_trunc_baseitems: server='BackupBox', users=[], baseitems=0, normal_boot=True, wizard_completed=True\n      viol_omit_baseitems: users=[], baseitems=0\n[6/6] Control C (CTRL-F02-c): Recovering wiped state with valid A_good.zip...\n      ctrl_recover_after_wipe: booted=True, users=['backup_admin'], baseitems=7, login_ok=True\n\n------------------------------------------------------------------------------\nCONTROL   : PASS \u2014 Valid restore + missing-manifest pre-write guard + post-wipe valid recovery\n            valid=True, missing_manifest_untouched=True, post_wipe_recovery=True\nEXPECTED  : Failed --restore-archive leaves S_live intact (ServerName='LiveBox', users=['live_admin'], BaseItems=7).\nACTUAL    : missing HistoryRow.json -> split-brain (system.xml='BackupBox' + users=['live_admin']); truncated BaseItems.json -> wiped to 0 users / 0 BaseItems with StartupWizardCompleted=true; omitted BaseItems.json -> wiped to 0 users / 0 BaseItems.\nVERDICT   : DEFECT REPRODUCED\n------------------------------------------------------------------------------\n\n"
+      }
+    ],
+    "videos": [],
+    "images": [],
+    "readme_len": 11229
+  },
+  {
+    "dir": "FAULT-03-concurrent-user-internal-id-cache",
+    "id": "FAULT-03",
+    "merged_from": [
+      "R2 FAULT-03",
+      "R3 CTRL-F03"
+    ],
+    "property": "PROP-17 (rev 2)",
+    "category": "Data Integrity & Concurrency",
+    "surface": "Backend + Web UI (Batch Library Grid)",
+    "title": "Concurrent User Creation Commits Duplicate Users.InternalId, Poisoning Shared UserData Batch LRU Cache",
+    "plain": "UserManager.CreateUserInternalAsync computes Max(InternalId) + 1 without a lock or unique index. Concurrent POST /Users/New commits duplicate Users.InternalId rows durably into SQLite. Because UserDataManager keys its batch LRU cache solely by internalUserId + '-' + itemId, User A's watch state leaks live into User B's batch GET /Items and Jellyfin Web library grid. SQLite UserData rows and single-item reads remain GUID-scoped; cold B-first reads are clean until A warms the cache again.",
+    "why_care": "Duplicate Users.InternalId is permanent SQLite corruption that causes cross-user watch-history, played-status, and favorite leakage in shared batch views until manual database repair.",
+    "expected": "Concurrent POST /Users/New assigns strictly unique Users.InternalId; User A's watch data never appears in User B's responses.",
+    "observed": "8/12 concurrent users collided in SQLite (4 sharing InternalId=2). User B's warm batch GET /Items & Web UI leaked User A's Played=true, IsFavorite=true, PlaybackPositionTicks=123456789; single-item B & SQLite stayed GUID-clean; cold B-first clean, cold A-first re-contaminated B.",
+    "controls": "PASS \u2014 Sequential creation of 4 users produced 0 duplicate InternalIds and clean UserData isolation.",
+    "sources": [
+      "Jellyfin.Server.Implementations/Users/UserManager.cs:317-335, 338-368",
+      "src/Jellyfin.Database/Jellyfin.Database.Implementations/ModelConfiguration/UserConfiguration.cs:13-57",
+      "Emby.Server.Implementations/Library/UserDataManager.cs:96-98, 197-260, 362-365, 368-376",
+      "Jellyfin.Server.Implementations/Extensions/ServiceCollectionExtensions.cs:99-101"
+    ],
+    "uncertainties": "Narrowed from Round 2: cross-user leak is strictly warm process-local batch-LRU (not persisted UserData row corruption); the duplicate Users.InternalId itself IS durable across restarts.",
+    "repro_cmd": "./rounds/04/faults/FAULT-03-concurrent-user-internal-id-cache/reproduce",
+    "extra_cmds": [
+      "./rounds/04/faults/FAULT-03-concurrent-user-internal-id-cache/reproduce --media-dir /tmp/fault03-media"
+    ],
+    "has_ui": true,
+    "readme_rel": "faults/FAULT-03-concurrent-user-internal-id-cache/README.md",
+    "review_rel": "faults/FAULT-03-concurrent-user-internal-id-cache/review.md",
+    "evidence_files": [
+      {
+        "name": "run-summary.json",
+        "rel": "faults/FAULT-03-concurrent-user-internal-id-cache/evidence/run-summary.json",
+        "content": "{\n  \"fault_id\": \"FAULT-03\",\n  \"property_id\": \"PROP-17\",\n  \"target_version\": \"12.4.0\",\n  \"target_commit\": \"83d0d0e7f76e23e2e085c8ff67d28b772d35967d\",\n  \"target_image\": \"jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771\",\n  \"elapsed_s\": 201.42,\n  \"control_sequential\": {\n    \"passed\": true,\n    \"duplicate_groups\": 0,\n    \"seq_u_1_batch_read\": {\n      \"status\": 200,\n      \"Played\": false,\n      \"IsFavorite\": false,\n      \"PlaybackPositionTicks\": 0,\n      \"PlayedPercentage\": null\n    }\n  },\n  \"concurrent_race\": {\n    \"concurrency\": 12,\n    \"http_statuses\": [\n      200,\n      200,\n      200,\n      200,\n      200,\n      200,\n      200,\n      200,\n      200,\n      200,\n      200,\n      200\n    ],\n    \"sqlite_collisions\": [\n      {\n        \"InternalId\": 2,\n        \"cnt\": 9,\n        \"names\": \"race_u_5,race_u_11,race_u_7,race_u_9,race_u_8,race_u_4,race_u_0,race_u_1,race_u_3\"\n      },\n      {\n        \"InternalId\": 3,\n        \"cnt\": 3,\n        \"names\": \"race_u_6,race_u_10,race_u_2\"\n      }\n    ],\n    \"colliding_pair\": [\n      \"race_u_5\",\n      \"race_u_11\"\n    ],\n    \"shared_internal_id\": 2\n  },\n  \"isolation_checks\": {\n    \"warm_b_batch_leaked\": {\n      \"status\": 200,\n      \"Played\": true,\n      \"IsFavorite\": true,\n      \"PlaybackPositionTicks\": 123456789,\n      \"PlayedPercentage\": 41.152263\n    },\n    \"warm_b_single_clean\": {\n      \"status\": 200,\n      \"Played\": false,\n      \"IsFavorite\": false,\n      \"PlaybackPositionTicks\": 0\n    },\n    \"sqlite_userdata_rows\": [\n      {\n        \"Username\": \"race_u_5\",\n        \"Played\": 1,\n        \"IsFavorite\": 1,\n        \"PlaybackPositionTicks\": 123456789\n      }\n    ],\n    \"cold_restart_1_b_first_clean\": {\n      \"status\": 200,\n      \"Played\": false,\n      \"IsFavorite\": false,\n      \"PlaybackPositionTicks\": 0,\n      \"PlayedPercentage\": null\n    },\n    \"cold_restart_2_a_first_recontaminated_b\": {\n      \"status\": 200,\n      \"Played\": true,\n      \"IsFavorite\": true,\n      \"PlaybackPositionTicks\": 123456789,\n      \"PlayedPercentage\": 41.152263\n    }\n  },\n  \"ui_evidence\": {\n    \"video\": \"fault03-cross-user-cache-leak.mp4\",\n    \"screenshots\": [\n      \"01-user-b-clean-before-a-writes.png\",\n      \"02-user-b-leaked-a-favorite-played.png\",\n      \"03-user-b-single-item-clean-contrast.png\"\n    ],\n    \"pre_dom\": {\n      \"cards\": 1,\n      \"playedBadges\": 0,\n      \"favActive\": 0,\n      \"text\": \"F03-Race\\nFavourites\\nMovies\\nMovies\\n1\\nPlay All\\n#\\nA\\nB\\nC\\nD\\nE\\nF\\nG\\nH\\nI\\nJ\\nK\\nL\\nM\\nN\\nO\\nP\\nQ\\nR\\nS\\nT\\nU\\nV\\nW\\nX\\nY\\nZ\\nmovie\\nSolaris_Episode\"\n    },\n    \"leaked_dom\": {\n      \"href\": \"http://127.0.0.1:46209/web/index.html?refresh=2#/movies?topParentId=f137a2dd21bbc1b99aa5c0f6bf02a805\",\n      \"cards\": 1,\n      \"playedBadges\": 1,\n      \"progressBars\": 0,\n      \"hasCheckIcon\": true,\n      \"text\": \"F03-Race\\nFavourites\\nMovies\\nMovies\\n1\\nPlay All\\n#\\nA\\nB\\nC\\nD\\nE\\nF\\nG\\nH\\nI\\nJ\\nK\\nL\\nM\\nN\\nO\\nP\\nQ\\nR\\nS\\nT\\nU\\nV\\nW\\nX\\nY\\nZ\\nmovie\\nSolaris_Episode\"\n    }\n  },\n  \"reproduced\": true\n}\n"
+      },
+      {
+        "name": "stdout.txt",
+        "rel": "faults/FAULT-03-concurrent-user-internal-id-cache/evidence/stdout.txt",
+        "content": "\n==============================================================================\nFAULT-03 (PROP-17): Concurrent User Creation Duplicate InternalId & Batch-LRU Cache Poisoning\nTarget: Jellyfin 12.4.0 (jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771)\n==============================================================================\n\n[1/4] Control: Sequential user creation (4 users) produces distinct InternalIds & isolated UserData...\n      Sequential control: duplicate_groups=0, seq_u_1 batch read={'status': 200, 'Played': False, 'IsFavorite': False, 'PlaybackPositionTicks': 0, 'PlayedPercentage': None}\n[2/4] Trigger: Launching 12 concurrent POST /Users/New under cgroup --cpus=0.12...\n      Concurrent POST statuses=[200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200]; SQLite collisions=[{'InternalId': 2, 'cnt': 9, 'names': 'race_u_5,race_u_11,race_u_7,race_u_9,race_u_8,race_u_4,race_u_0,race_u_1,race_u_3'}, {'InternalId': 3, 'cnt': 3, 'names': 'race_u_6,race_u_10,race_u_2'}]\n      Selected colliding pair: race_u_5 & race_u_11 (shared InternalId=2)\n[3/4] Capturing live Chrome UI footage (User B clean -> User A writes -> User B sees leak)...\n      Warm batch B={'status': 200, 'Played': True, 'IsFavorite': True, 'PlaybackPositionTicks': 123456789, 'PlayedPercentage': 41.152263}\n      Warm single B={'status': 200, 'Played': False, 'IsFavorite': False, 'PlaybackPositionTicks': 0}\n      SQLite UserData rows=[{'Username': 'race_u_5', 'Played': 1, 'IsFavorite': 1, 'PlaybackPositionTicks': 123456789}]\n[4/4] CTRL-F03: Cold restart #1 (B-first batch read) & Cold restart #2 (A-first then B)...\n      Cold restart #1 (B-first): {'status': 200, 'Played': False, 'IsFavorite': False, 'PlaybackPositionTicks': 0, 'PlayedPercentage': None}\n      Cold restart #2 (A-first -> B): {'status': 200, 'Played': True, 'IsFavorite': True, 'PlaybackPositionTicks': 123456789, 'PlayedPercentage': 41.152263}\n\n------------------------------------------------------------------------------\nCONTROL   : PASS \u2014 Sequential user creation (4 users)\n            0 duplicate InternalIds; clean UserData isolation\nEXPECTED  : Concurrent POST /Users/New assigns unique InternalIds; User B never sees User A's watch state.\nACTUAL    : SQLite committed duplicate InternalId=2 (race_u_5,race_u_11,race_u_7,race_u_9,race_u_8,race_u_4,race_u_0,race_u_1,race_u_3); User B warm batch read leaked A's state ({'status': 200, 'Played': True, 'IsFavorite': True, 'PlaybackPositionTicks': 123456789, 'PlayedPercentage': 41.152263}); single-item B & SQLite stayed GUID-clean; cold restart B-first clean=True, A-first re-contaminated=True.\nVERDICT   : DEFECT REPRODUCED\n------------------------------------------------------------------------------\n\n"
+      }
+    ],
+    "videos": [
+      {
+        "name": "fault03-cross-user-cache-leak.mp4",
+        "rel": "faults/FAULT-03-concurrent-user-internal-id-cache/media/fault03-cross-user-cache-leak.mp4",
+        "size_kb": "144.3 KB"
+      }
+    ],
+    "images": [
+      {
+        "name": "01-user-b-clean-before-a-writes.png",
+        "rel": "faults/FAULT-03-concurrent-user-internal-id-cache/media/01-user-b-clean-before-a-writes.png"
+      },
+      {
+        "name": "02-user-b-leaked-a-favorite-played.png",
+        "rel": "faults/FAULT-03-concurrent-user-internal-id-cache/media/02-user-b-leaked-a-favorite-played.png"
+      },
+      {
+        "name": "03-user-b-single-item-clean-contrast.png",
+        "rel": "faults/FAULT-03-concurrent-user-internal-id-cache/media/03-user-b-single-item-clean-contrast.png"
+      }
+    ],
+    "readme_len": 11043
+  },
+  {
+    "dir": "FAULT-04-concurrent-admin-demotion-zero-admins",
+    "id": "FAULT-04",
+    "merged_from": [
+      "R2 FAULT-04"
+    ],
+    "property": "PROP-21 (rev 2, Part 1)",
+    "category": "Data Integrity & Concurrency",
+    "surface": "Backend / Concurrency (Docker cgroup + RewindVM)",
+    "title": "Concurrent Demotion of Last Two Administrators Leaves Zero Enabled Administrators",
+    "plain": "UserController.UpdateUserPolicy checks whether only one administrator remains outside any lock, while UserManager.UpdatePolicyAsync locks only per userId. Concurrent demotions of the last two admins both read count==2, both return HTTP 204, and leave 0 administrators in SQLite Permissions\u2014permanently locking both accounts out of admin actions (HTTP 403) across restarts.",
+    "why_care": "Violates an explicitly coded safety guard and requires direct SQLite database surgery to recover administrative access.",
+    "expected": "Concurrent demotion of the last two admins serializes so at most one succeeds ([204, 403]) and >= 1 administrator remains.",
+    "observed": "Native Docker (--cpus=0.08, Attempt 1/8) AND RewindVM fork dae4e1d86d0fc325 (parent 13710827d49272ae, step 155324, schedule 3): statuses=[204, 204], enabled_admin_count=0, SQLite Permissions(Kind=0,Value=1)=0, self-repromotion=HTTP 403, persists across restart.",
+    "controls": "PASS (2/2) \u2014 Serialized Docker control [204, 403] and RewindVM baseline schedule 0 [403, 204] (identical replay over 159,563 steps) both kept 1 admin.",
+    "sources": [
+      "Jellyfin.Api/Controllers/UserController.cs:417-456 (L427-433 unlocked count, L453 UpdatePolicyAsync)",
+      "Jellyfin.Server.Implementations/Users/UserManager.cs:848-928 (L851 per-user lock), 371-416"
+    ],
+    "uncertainties": "Simultaneous admin demotions are rare on idle servers, though automated provisioning or concurrent admin edits under load can hit the window (native Docker hit on Attempt 1). DeleteUserAsync shares the same per-user lock pattern (untested).",
+    "repro_cmd": "./rounds/04/faults/FAULT-04-concurrent-admin-demotion-zero-admins/reproduce --mode local-cgroup",
+    "extra_cmds": [
+      "SCALEWAY_IP=<verified-host> ./rounds/04/faults/FAULT-04-concurrent-admin-demotion-zero-admins/reproduce --mode rewindvm"
+    ],
+    "has_ui": false,
+    "readme_rel": "faults/FAULT-04-concurrent-admin-demotion-zero-admins/README.md",
+    "review_rel": "faults/FAULT-04-concurrent-admin-demotion-zero-admins/review.md",
+    "evidence_files": [
+      {
+        "name": "run-summary-local-cgroup.json",
+        "rel": "faults/FAULT-04-concurrent-admin-demotion-zero-admins/evidence/run-summary-local-cgroup.json",
+        "content": "{\n  \"fault_id\": \"FAULT-04\",\n  \"property_id\": \"PROP-21\",\n  \"target_version\": \"12.4.0\",\n  \"target_commit\": \"83d0d0e7f76e23e2e085c8ff67d28b772d35967d\",\n  \"target_image\": \"jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771\",\n  \"elapsed_s\": 200.45,\n  \"mode\": \"local-cgroup\",\n  \"control_serialized_passed\": true,\n  \"control_statuses\": [\n    204,\n    403\n  ],\n  \"attempts\": [\n    {\n      \"attempt\": 1,\n      \"statuses\": [\n        204,\n        204\n      ],\n      \"admins_left\": []\n    }\n  ],\n  \"reproduced\": true,\n  \"sqlite_admin_permission_count\": 0,\n  \"demoted_admin_repromote_status\": 403,\n  \"post_restart_enabled_admins\": []\n}\n"
+      },
+      {
+        "name": "run-summary-rewindvm.json",
+        "rel": "faults/FAULT-04-concurrent-admin-demotion-zero-admins/evidence/run-summary-rewindvm.json",
+        "content": "{\n  \"fault_id\": \"FAULT-04\",\n  \"property_id\": \"PROP-21\",\n  \"target_version\": \"12.4.0\",\n  \"target_commit\": \"83d0d0e7f76e23e2e085c8ff67d28b772d35967d\",\n  \"target_image\": \"jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771\",\n  \"elapsed_s\": 93.64,\n  \"mode\": \"rewindvm\",\n  \"returncode\": 0,\n  \"seed\": 125,\n  \"schedule\": 1,\n  \"parent_recording_id\": \"13710827d49272ae\",\n  \"marker_step\": 155324,\n  \"fork_recording_id\": \"dae4e1d86d0fc325\",\n  \"baseline_schedule_0\": {\n    \"demote_statuses\": [\n      403,\n      204\n    ],\n    \"enabled_admins_left\": [\n      \"admin1\"\n    ],\n    \"enabled_admin_count\": 1,\n    \"sqlite_admin_perm_count\": 1,\n    \"admin1_repromote_status\": 204\n  },\n  \"fork_schedule\": {\n    \"demote_statuses\": [\n      204,\n      204\n    ],\n    \"enabled_admins_left\": [],\n    \"enabled_admin_count\": 0,\n    \"sqlite_admin_perm_count\": 0,\n    \"admin1_repromote_status\": 403\n  },\n  \"control_baseline_passed\": true,\n  \"reproduced\": true,\n  \"raw_output_sanitized\": \"0:04.590] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Running post-scan task 3/9: CollectionPosterVerifyPostScanTask\\n[00:00:04.590] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Post-scan task CollectionPosterVerifyPostScanTask completed after 0 minute(s) and 0 seconds\\n[00:00:04.590] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Running post-scan task 4/9: CollectionPostScanTask\\n[00:00:04.590] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Post-scan task CollectionPostScanTask completed after 0 minute(s) and 0 seconds\\n[00:00:04.590] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Running post-scan task 5/9: GenresPostScanTask\\n[00:00:04.593] [INF] [14] Emby.Server.Implementations.Library.Validators.GenresValidator: Refreshed metadata for 0 new genres out of 0 total\\n[00:00:04.595] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Post-scan task GenresPostScanTask completed after 0 minute(s) and 0 seconds\\n[00:00:04.595] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Running post-scan task 6/9: MusicGenresPostScanTask\\n[00:00:04.596] [INF] [14] Emby.Server.Implementations.Library.Validators.MusicGenresValidator: Refreshed metadata for 0 new music genres out of 0 total\\n[00:00:04.596] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Post-scan task MusicGenresPostScanTask completed after 0 minute(s) and 0 seconds\\n[00:00:04.596] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Running post-scan task 7/9: StudiosPostScanTask\\n[00:00:04.597] [INF] [14] Emby.Server.Implementations.Library.Validators.StudiosValidator: Refreshed metadata for 0 new studios out of 0 total\\n[00:00:04.599] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Post-scan task StudiosPostScanTask completed after 0 minute(s) and 0 seconds\\n[00:00:04.599] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Running post-scan task 8/9: CleanDatabaseScheduledTask\\n[00:00:04.602] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Post-scan task CleanDatabaseScheduledTask completed after 0 minute(s) and 0 seconds\\n[00:00:04.603] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Running post-scan task 9/9: RefreshDatabaseStatisticsPostScanTask\\n[00:00:04.603] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: Post-scan task RefreshDatabaseStatisticsPostScanTask completed after 0 minute(s) and 0 seconds\\n[00:00:04.603] [INF] [14] Emby.Server.Implementations.Library.LibraryManager: All post-scan tasks completed after 0 minute(s) and 0 seconds\\n[00:00:04.604] [INF] [14] Emby.Server.Implementations.ScheduledTasks.TaskManager: Scan Media Library Completed after 0 minute(s) and 0 seconds\\n[00:00:04.728] [INF] [4] Jellyfin.Server.Implementations.Users.UserManager: Authentication request for admin1 has succeeded.\\n[00:00:04.728] [INF] [4] Emby.Server.Implementations.Session.SessionManager: Current/Max sessions for user admin1: 0/0\\n[00:00:04.728] [INF] [4] Emby.Server.Implementations.Session.SessionManager: Creating new access token for user a6c4dc1e-30c5-4214-be7d-4465b16d230e\\n[00:00:04.780] [INF] [14] Jellyfin.Server.Implementations.Users.UserManager: Authentication request for admin2 has succeeded.\\n[00:00:04.780] [INF] [14] Emby.Server.Implementations.Session.SessionManager: Current/Max sessions for user admin2: 0/0\\n[00:00:04.780] [INF] [14] Emby.Server.Implementations.Session.SessionManager: Creating new access token for user fbbd5de2-0543-4bfc-beb1-fd849f972c27\\nJF MARKER=CONCURRENT_ADMIN_DEMOTE\\nJF RESULT={\\\"demote_statuses\\\": [403, 204], \\\"enabled_admins_left\\\": [\\\"admin1\\\"], \\\"enabled_admin_count\\\": 1, \\\"sqlite_admin_perm_count\\\": 1, \\\"admin1_repromote_status\\\": 204}\\n[00:00:04.800] [INF] [18] Emby.Server.Implementations.Session.SessionManager: Sending shutdown notifications\\n[00:00:04.801] [INF] [4] Main: Preparing the database for shutdown...\\n[00:00:04.803] [INF] [4] Emby.Server.Implementations.ApplicationHost: Disposing CoreAppHost\\n[00:00:04.803] [INF] [4] Emby.Server.Implementations.ApplicationHost: Disposing Plugin\\nrewind: run 13710827d49272ae exited:0 after 159563 steps, 4.807s virtual, 13.284s wall (poweroff)\\nPARENT_ID=13710827d49272ae\\n    127443    34  JF health=Healthy version=12.4.0\\n    155324    34  JF MARKER=CONCURRENT_ADMIN_DEMOTE\\n    158673    34  JF RESULT={\\\"demote_statuses\\\": [403, 204], \\\"enabled_admins_left\\\": [\\\"admin1\\\"], \\\"enabled_admin_count\\\": 1, \\\"sqlite_admin_perm_count\\\": 1, \\\"admin1_repromote_status\\\": 204}\\nMARKER_STEP=155324\\n=== STEP 2: REPLAY BASELINE ===\\nidentical to the recording: 1287 events, 14960 context switches and 6622 read and write records over 159563 steps, and the whole machine at its 15 keyframes\\n=== STEP 3: FORK SCHEDULES (starting at 1) ===\\nSCHEDULE=1 FORK_CANDIDATE=c1189f9c3c0d7c25\\n    127443    34  JF health=Healthy version=12.4.0\\n    155324    34  JF MARKER=CONCURRENT_ADMIN_DEMOTE\\n    160006    34  JF RESULT={\\\"demote_statuses\\\": [403, 204], \\\"enabled_admins_left\\\": [\\\"admin1\\\"], \\\"enabled_admin_count\\\": 1, \\\"sqlite_admin_perm_count\\\": 1, \\\"admin1_repromote_status\\\": 204}\\nSCHEDULE=2 FORK_CANDIDATE=dfc457f1e3f0d6c8\\n    127443    34  JF health=Healthy version=12.4.0\\n    155324    34  JF MARKER=CONCURRENT_ADMIN_DEMOTE\\n    161028    34  JF RESULT={\\\"demote_statuses\\\": [403, 204], \\\"enabled_admins_left\\\": [\\\"admin1\\\"], \\\"enabled_admin_count\\\": 1, \\\"sqlite_admin_perm_count\\\": 1, \\\"admin1_repromote_status\\\": 204}\\nSCHEDULE=3 FORK_CANDIDATE=dae4e1d86d0fc325\\n    127443    34  JF health=Healthy version=12.4.0\\n    155324    34  JF MARKER=CONCURRENT_ADMIN_DEMOTE\\n    160854    34  JF RESULT={\\\"demote_statuses\\\": [204, 204], \\\"enabled_admins_left\\\": [], \\\"enabled_admin_count\\\": 0, \\\"sqlite_admin_perm_count\\\": 0, \\\"admin1_repromote_status\\\": 403}\\nCHOSEN_SCHEDULE=3\\nFORK_ID=dae4e1d86d0fc325\\n=== STEP 4: REPLAY FAILING FORK ===\\nidentical to the recording: 1288 events, 15819 context switches and 6627 read and write records over 162499 steps, and the whole machine at its 16 keyframes\\n\"\n}\n"
+      },
+      {
+        "name": "stdout-local-cgroup.txt",
+        "rel": "faults/FAULT-04-concurrent-admin-demotion-zero-admins/evidence/stdout-local-cgroup.txt",
+        "content": "\n==============================================================================\nFAULT-04 (PROP-21 Part 1): Concurrent Last-Two-Admin Demotion Leaves Zero Admins (mode=local-cgroup)\nTarget: Jellyfin 12.4.0 (jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771)\n==============================================================================\n\n[local-cgroup] Running serialized control + up to 8 concurrent barrier attempts (--cpus=0.08)...\n      Serialized control: [admin2=204, sole_admin1=403] -> PASS\n      Attempt 1/8: statuses=[204, 204], admins_left=[]\n\n------------------------------------------------------------------------------\nCONTROL   : PASS \u2014 Serialized demotion control (admin2 -> 204, sole admin1 -> 403)\n            statuses=[204, 403]\nEXPECTED  : Concurrent demotion of the last two admins serializes so at most one succeeds ([204, 403]) and >= 1 admin remains.\nACTUAL    : reproduced=True over 1 attempts; sqlite_admin_perm_count=0, repromote_status=403, post_restart_admins=[]\nVERDICT   : DEFECT REPRODUCED\n------------------------------------------------------------------------------\n\n"
+      },
+      {
+        "name": "stdout-rewindvm.txt",
+        "rel": "faults/FAULT-04-concurrent-admin-demotion-zero-admins/evidence/stdout-rewindvm.txt",
+        "content": "\n==============================================================================\nFAULT-04 (PROP-21 Part 1): Concurrent Last-Two-Admin Demotion Leaves Zero Admins (mode=rewindvm)\nTarget: Jellyfin 12.4.0 (jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771)\n==============================================================================\n\n[rewindvm] Dispatching fresh single-vCPU record + schedule-1 fork on $SCALEWAY_IP...\n   \u2022 rootless{usr/local/lib/libiga64.so.2} ignoring (usually) harmless EPERM on setxattr \"user.rootlesscontainers\"\n   \u2022 rootless{usr/local/lib/libigc-clang.so} ignoring (usually) harmless EPERM on setxattr \"user.rootlesscontainers\"\n   \u2022 rootless{usr/local/lib/libigc.so.2} ignoring (usually) harmless EPERM on setxattr \"user.rootlesscontainers\"\n   \u2022 rootless{usr/local/lib/libigdfcl.so.2} ignoring (usually) harmless EPERM on setxattr \"user.rootlesscontainers\"\n=== STEP 1: RECORD BASELINE ===\n[00:00:00.019] [INF] [4] Emby.Server.Implementations.AppBase.BaseConfigurationManager: Setting cache path: /cache\n[00:00:00.031] [INF] [4] Jellyfin.Server.ServerSetupApp.SetupServer: Kestrel is listening on 0.0.0.0\n[00:00:00.033] [INF] [4] Main: Jellyfin version: 12.4.0\n[00:00:00.033] [INF] [4] Main: Environment Variables: [\"[JELLYFIN_DATA_DIR, /config]\", \"[JELLYFIN_LOG_DIR, /config/log]\", \"[JELLYFIN_WEB_DIR, /jellyfin/jellyfin-web]\", \"[JELLYFIN_CONFIG_DIR, /config/config]\", \"[JELLYFIN_CACHE_DIR, /cache]\", \"[JELLYFIN_FFMPEG, /usr/lib/jellyfin-ffmpeg/ffmpeg]\"]\n[00:00:00.033] [INF] [4] Main: Arguments: [\"/jellyfin/jellyfin.dll\"]\n[00:00:00.033] [INF] [4] Main: Operating system: Debian GNU/Linux 13 (trixie)\n[00:00:00.033] [INF] [4] Main: Architecture: X64\n[00:00:00.033] [INF] [4] Main: 64-Bit Process: True\n[00:00:00.033] [INF] [4] Main: User Interactive: True\n[00:00:00.033] [INF] [4] Main: Processor count: 1\n[00:00:00.033] [INF] [4] Main: Program data path: /config\n[00:00:00.033] [INF] [4] Main: Log directory path: /config/log\n[00:00:00.033] [INF] [4] Main: Config directory path: /config/config\n[00:00:00.033] [INF] [4] Main: Cache path: /cache\n[00:00:00.033] [INF] [4] Main: Temp directory path: /tmp/jellyfin\n[00:00:00.033] [INF] [4] Main: Web resources path: /jellyfin/jellyfin-web\n[00:00:00.033] [INF] [4] Main: Application directory: /jellyfin/\n[00:00:00.033] [INF] [4] Jellyfin.Server.Startup: Storage path `/config/data` (Fixed) successfully checked with 3.9GiB free which is over the minimum of 2GiB.\n[00:00:00.033] [INF] [4] Jellyfin.Server.Startup: Storage path `/cache` (Fixed) successfully checked with 3.9GiB free which is over the minimum of 2GiB.\n[00:00:00.033] [INF] [4] Jellyfin.Server.Startup: Storage path `/config` (Fixed) successfully checked with 3.9GiB free which is over the minimum of 2GiB.\n[00:00:00.034] [INF] [4] Emby.Server.Implementations.AppBase.BaseConfigurationManager: Setting cache path: /cache\n[00:00:00.038] [INF] [4] Jellyfin.Database.Providers.Sqlite.SqliteDatabaseProvider: SQLite connection string: Data Source=/config/data/jellyfin.db;Cache=Private;Default Timeout=60;Pooling=True\n[00:00:00.038] [INF] [4] Jellyfin.Database.Providers.Sqlite.SqliteDatabaseProvider: SQLITE connection pragma command set to: \nPRAGMA locking_mode=NORMAL;\nPRAGMA journal_size_limit=134217728;\nPRAGMA synchronous=1;\nPRAGMA temp_store=2;\n\n[00:00:00.038] [INF] [4] Jellyfin.Database.Implementations.Locking.NoLockBehavior: The database locking mode has been set to: NoLock.\n[00:00:00.040] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Initialise Migration service.\n[00:00:00.040] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: System initialization detected. Seed data. Startup mode is: MediaServer\n[00:00:00.107] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration 4124c2cd-e939-4ffb-9be9-9b311c413638-DisableTranscodingThrottling.\n[00:00:00.107] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration ef103419-8451-40d8-9f34-d1a8e93a1679-CreateUserLoggingConfigFile.\n[00:00:00.108] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration 3793eb59-bc8c-456c-8b9f-bd5a62a42978-MigrateActivityLogDb.\n[00:00:00.108] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration acbe17b7-8435-4a83-8b64-6fcf162cb9bd-RemoveDuplicateExtras.\n[00:00:00.108] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration 5c4b82a2-f053-4009-bd05-b6fcad82f14c-MigrateUserDb.\n[00:00:00.108] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration 06387815-c3cc-421f-a888-fb5f9992bea8-MigrateDisplayPreferencesDb.\n[00:00:00.109] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration a81f75e0-8f43-416f-a5e8-516ccab4d8cc-RemoveDownloadImagesInAdvance.\n[00:00:00.109] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration 5bd72f41-e6f3-4f60-90aa-09869abe0e22-MigrateAuthenticationDb.\n[00:00:00.109] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration 615dfa9e-2497-4dbb-a472-61938b752c5b-FixPlaylistOwner.\n[00:00:00.110] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration cf6fabc2-9fbe-4933-84a5-ffe52ef22a58-FixAudioData.\n[00:00:00.110] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-MigrateLibraryDbCompatibilityCheck.\n[00:00:00.110] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-MigrateLibraryDb.\n[00:00:00.110] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-MoveExtractedFiles.\n[00:00:00.111] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-RefreshInternalDateModified.\n[00:00:00.111] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-MigrateKeyframeData.\n[00:00:00.111] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-MigrateLibraryUserData.\n[00:00:00.112] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-FixDates.\n[00:00:00.112] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-ReseedFolderFlag.\n[00:00:00.112] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-CleanMusicArtist.\n[00:00:00.112] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-MigrateLinkedChildren.\n[00:00:00.113] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-CleanupOrphanedExtras.\n[00:00:00.113] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-FixIncorrectOwnerIdRelationships.\n[00:00:00.113] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-FixLibrarySubtitleDownloadLanguages.\n[00:00:00.113] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-MergeDuplicateMusicArtists.\n[00:00:00.114] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-MergeDuplicatePeople.\n[00:00:00.114] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-CleanupOrphanedExternalData.\n[00:00:00.114] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-RefreshCleanNamesAndValues.\n[00:00:00.114] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-RefreshForcedSortNames.\n[00:00:00.115] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-RestorePlaylistChildrenFromMetadata.\n[00:00:00.115] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-RecomputeSeriesPresentationKey.\n[00:00:00.115] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-ConsolidateLocalizedUserViews.\n[00:00:00.115] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-EnableLocalSimilarityProviders.\n[00:00:00.116] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-RepairAlternateVersionLinks.\n[00:00:00.116] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-StripEmbeddedLinkedChildren.\n[00:00:00.116] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-HarmonizeConflictingUserData.\n[00:00:00.117] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-MigrateRatingLevels.\n[00:00:00.117] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-UpdateNormalizedUsername.\n[00:00:00.117] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-DisableLegacyAuthorization.\n[00:00:00.117] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration null-FixNullEncoderPreset.\n[00:00:00.118] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration 9b354818-94d5-4b68-ac49-e35cb85f9d84-CreateNetworkConfiguration.\n[00:00:00.118] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration a8e61960-7726-4450-8f3d-82c12daabbcb-MigrateEncodingOptions.\n[00:00:00.118] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration a6dcacf4-c057-4ef9-80d3-61cef9ddb4f0-MigrateMusicBrainzTimeout.\n[00:00:00.118] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration 4fb5c950-1991-11ee-9b4b-0800200c9a66-MigrateNetworkConfiguration.\n[00:00:00.119] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Seed migration e73b777d-cd5c-4e71-957a-b86b3660b7cf-RenameEnableGroupingIntoCollections.\n[00:00:00.120] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: Migration system initialisation completed.\n[00:00:00.121] [INF] [4] Emby.Server.Implementations.AppBase.BaseConfigurationManager: Setting cache path: /cache\n[00:00:00.122] [INF] [4] Emby.Server.Implementations.ApplicationHost: Loading assemblies\n[00:00:00.123] [INF] [4] Jellyfin.Networking.Manager.NetworkManager: Defined LAN subnets: [\"127.0.0.0/8\", \"10.0.0.0/8\", \"172.16.0.0/12\", \"192.168.0.0/16\"]\n[00:00:00.123] [INF] [4] Jellyfin.Networking.Manager.NetworkManager: Defined LAN exclusions: []\n[00:00:00.123] [INF] [4] Jellyfin.Networking.Manager.NetworkManager: Used LAN subnets: [\"127.0.0.0/8\", \"10.0.0.0/8\", \"172.16.0.0/12\", \"192.168.0.0/16\"]\n[00:00:00.123] [INF] [4] Jellyfin.Networking.Manager.NetworkManager: Filtered interface addresses: [\"127.0.0.1\"]\n[00:00:00.123] [INF] [4] Jellyfin.Networking.Manager.NetworkManager: Bind Addresses [\"0.0.0.0\"]\n[00:00:00.123] [INF] [4] Jellyfin.Networking.Manager.NetworkManager: Remote IP filter is Allowlist\n[00:00:00.123] [INF] [4] Jellyfin.Networking.Manager.NetworkManager: Filtered subnets: []\n[00:00:00.126] [INF] [4] Jellyfin.Database.Providers.Sqlite.SqliteDatabaseProvider: SQLite connection string: Data Source=/config/data/jellyfin.db;Cache=Private;Default Timeout=60;Pooling=True\n[00:00:00.126] [INF] [4] Jellyfin.Database.Providers.Sqlite.SqliteDatabaseProvider: SQLITE connection pragma command set to: \nPRAGMA locking_mode=NORMAL;\nPRAGMA journal_size_limit=134217728;\nPRAGMA synchronous=1;\nPRAGMA temp_store=2;\n\n[00:00:00.126] [INF] [4] Jellyfin.Database.Implementations.Locking.NoLockBehavior: The database locking mode has been set to: NoLock.\n[00:00:00.128] [INF] [4] Main: Prepare system for possible migrations\n[00:00:00.130] [INF] [4] Main: A migration will attempt to modify the jellyfin.db, will attempt to backup the file now.\n[00:00:00.131] [INF] [4] Main: Jellyfin database has been backed up as 20261220000000\n[00:00:00.132] [INF] [4] Jellyfin.Server.Migrations.JellyfinMigrationService: There are 56 migrations for stage CoreInitialisation.\n[00:00:00.132] [INF] [4] InternalDatabaseMigration: Perform migration 20200514181226_AddActivityLog\n[00:00:00.136] [INF] [4] InternalDatabaseMigration: Migration 20200514181226_AddActivityLog was successfully applied\n[00:00:00.137] [INF] [4] InternalDatabaseMigration: Perform migration 20200613202153_AddUsers\n[00:00:00.141] [INF] [4] InternalDatabaseMigration: Migration 20200613202153_AddUsers was successfully applied\n[00:00:00.142] [INF] [4] InternalDatabaseMigration: Perform migration 20200728005145_AddDisplayPreferences\n[00:00:00.144] [INF] [4] InternalDatabaseMigration: Migration 20200728005145_AddDisplayPreferences was successfully applied\n[00:00:00.145] [INF] [4] InternalDatabaseMigration: Perform migration 20200905220533_FixDisplayPreferencesIndex\n[00:00:00.147] [INF] [4] InternalDatabaseMigration: Migration 20200905220533_FixDisplayPreferencesIndex was successfully applied\n[00:00:00.148] [INF] [4] InternalDatabaseMigration: Perform migration 20201004171403_AddMaxActiveSessions\n[00:00:00.150] [INF] [4] InternalDatabaseMigration: Migration 20201004171403_AddMaxActiveSessions was successfully applied\n[00:00:00.150] [INF] [4] InternalDatabaseMigration: Perform migration 20201204223655_AddCustomDisplayPreferences\n[00:00:00.154] [INF] [4] InternalDatabaseMigration: Migration 20201204223655_AddCustomDisplayPreferences was successfully applied\n[00:00:00.154] [INF] [4] InternalDatabaseMigration: Perform migration 20210320181425_AddIndexesAndCollations\n[00:00:00.157] [WRN] [4] Microsoft.EntityFrameworkCore.Migrations: An operation of type 'SqlOperation' will be attempted while a rebuild of table 'ImageInfos' is pending. The database may not be in an expected state. Review the SQL generated by this migration to help diagnose any failures. Consider moving these operations to a subsequent migration.\n[00:00:00.157] [WRN] [4] Microsoft.EntityFrameworkCore.Migrations: An operation of type 'SqlOperation' will be attempted while a rebuild of table 'ImageInfos' is pending. The database may not be in an expected state. Review the SQL generated by this migration to help diagnose any failures. Consider moving these operations to a subsequent migration.\n[00:00:00.157] [WRN] [4] Microsoft.EntityFrameworkCore.Migrations: An operation of type 'SqlOperation' will be attempted while a rebuild of table 'Permissions' is pending. The database may not be in an expected state. Review the SQL generated by this migration to help diagnose any failures. Consider moving these operations to a subsequent migration.\n[00:00:00.157] [WRN] [4] Microsoft.EntityFrameworkCore.Migrations: An operation of type 'SqlOperation' will be attempted while a rebuild of table 'Permissions' is pending. The database may not be in an expected state. Review the SQL generated by this migration to help diagnose any failures. Consider moving these operations to a subsequent migration.\n[00:00:00.157] [WRN] [4] Microsoft.EntityFrameworkCore.Migrations: An operation of type 'SqlOperation' will be attempted while a rebuild of table 'Preferences' is pending. The database may not be in an expected state. Review the SQL generated by this migration to help diagnose any failures. Consider moving these operations to a subsequent migration.\n[00:00:00.157] [WRN] [4] Microsoft.EntityFrameworkCore.Migrations: An operation of type 'SqlOperation' will be attempted while a rebuild of table 'Preferences' is pending. The database may not be in an expected state. Review the SQL generated by this migration to help diagnose any failures. Consider moving these operations to a subsequent migration.\n[00:00:00.157] [WRN] [4] Microsoft.EntityFrameworkCore.Migrations: An operation of type 'SqlOperation' will be attempted while a rebuild of table 'Users' is pending. The database may not be in an expected state. Review the SQL generated by this migration to help diagnose any failures. Consider moving these operations to a subsequent migration.\n[00:00:00.157] [WRN] [4] Microsoft.EntityFrameworkCore.Migrations: An operation of type 'SqlOperation' will be attempted while a rebuild of table 'Users' is pending. The database may not be in an expected state. Review the SQL generated by this migration to help diagnose any failures. Consider moving these operations to a subsequent migration.\n[00:00:00.160] [INF] [4] InternalDatabaseMigration: Migration 20210320181425_AddIndexesAndCollations was successfully applied\n[00:00:00.161] [INF] [4] InternalDatabaseMigration: Perform migration 20210407110544_NullableCustomPrefValue\n[00:00:00.163] [INF] [4] InternalDatabaseMigration: Migration 20210407110544_NullableCustomPrefValue was successfully applied\n[00:00:00.164] [INF] [4] InternalDatabaseMigration: Perform migration 20210814002109_AddDevices\n[00:00:00.167] [INF] [4] InternalDatabaseMigration: Migration 20210814002109_AddDevices was successfully applied\n[00:00:00.167] [INF] [4] InternalDatabaseMigration: Perform migration 20221022080052_AddIndexActivityLogsDateCreated\n[00:00:00.169] [INF] [4] InternalDatabaseMigration: Migration 20221022080052_AddIndexActivityLogsDateCreated was successfully applied\n[00:00:00.170] [INF] [4] InternalDatabaseMigration: Perform migration 20230526173516_RemoveEasyPassword\n[00:00:00.175] [INF] [4] InternalDatabaseMigration: Migration 20230526173516_RemoveEasyPassword was successfully applied\n[00:00:00.176] [INF] [4] InternalDatabaseMigration: Perform migration 20230626233818_AddTrickplayInfos\n[00:00:00.178] [INF] [4] InternalDatabaseMigration: Migration 20230626233818_AddTrickplayInfos was successfully applied\n[00:00:00.179] [INF] [4] InternalDatabaseMigration: Perform migration 20230923170422_UserCastReceiver\n[00:00:00.180] [INF] [4] InternalDatabaseMigration: Migration 20230923170422_UserCastReceiver was successfully applied\n[00:00:00.181] [INF] [4] InternalDatabaseMigration: Perform migration 20240729140605_AddMediaSegments\n[00:00:00.183] [INF] [4] InternalDatabaseMigration: Migration 20240729140605_AddMediaSegments was successfully applied\n[00:00:00.184] [INF] [4] InternalDatabaseMigration: Perform migration 20240928082930_MarkSegmentProviderIdNonNullable\n[00:00:00.186] [INF] [4] InternalDatabaseMigration: Migration 20240928082930_MarkSegmentProviderIdNonNullable was successfully applied\n[00:00:00.187] [IN\n... [truncated in inline viewer; inspect full file in evidence/]"
+      }
+    ],
+    "videos": [],
+    "images": [],
+    "readme_len": 10244
+  },
+  {
+    "dir": "FAULT-05-hls-enospc-zero-byte-poisoning",
+    "id": "FAULT-05",
+    "merged_from": [
+      "R2 FAULT-05",
+      "R3 CTRL-F05"
+    ],
+    "property": "PROP-31 (rev 2)",
+    "category": "Reliability & Media Streaming",
+    "surface": "Backend / HLS Transcoding",
+    "title": "Transient ENOSPC on /cache/transcodes Serves HTTP 200 Zero-Byte / Truncated HLS Segments & Breaks Passive Cleanup",
+    "plain": "When /cache/transcodes hits ENOSPC, FFmpeg creates a 0-byte (or partial ~36 KiB) .ts file and crashes. DynamicHlsController returns HTTP 200 with 0 bytes (or the truncated file) without checking FFmpeg exit code or file size. Retrying after space returns\u2014even after waiting 70s\u2014still serves 0 bytes because PingTimer short-circuits on job.HasExited and never starts the 60s kill timer. Explicit DELETE /Videos/ActiveEncodings DOES clean up and recover the same PlaySessionId.",
+    "why_care": "RAM/tmpfs transcode caches that briefly fill up stall HLS players with '200 OK' empty/truncated segments and leak failed transcode artifacts passively until explicit teardown or restart.",
+    "expected": "HLS segment failure under ENOSPC returns non-2xx, removes 0-byte/truncated output, and recovers automatically once space is restored.",
+    "observed": "0 B free -> HTTP 200 / 0 B; immediate & 70s passive retries -> HTTP 200 / 0 B; 36 KiB free -> HTTP 200 / 36,864 B (~74% truncated vs 139,496 B clean).",
+    "controls": "PASS (2/2) \u2014 Clean transcode returned 139,496 B valid H.264/AAC TS; explicit DELETE /Videos/ActiveEncodings (204) recovered the SAME PlaySessionId to 139,496 B valid TS (ffprobe valid=True).",
+    "sources": [
+      "Jellyfin.Api/Controllers/DynamicHlsController.cs:1435-1542 (L1469-1474 File.Exists), 1922-2011",
+      "MediaBrowser.MediaEncoding/Transcoding/TranscodeManager.cs:145-172 (L147-151 PingTimer HasExited short-circuit), 195-280, 369-534, 611-661",
+      "Jellyfin.Api/Controllers/HlsSegmentController.cs:104-114"
+    ],
+    "uncertainties": "Explicit DELETE /Videos/ActiveEncodings or rotating PlaySessionId recovers cleanly; passive clients/caches stay stuck. MPEG-TS ffprobe decodes leading frames of the 36,864 B truncated file (rc=0) even though ~74% of the segment is missing.",
+    "repro_cmd": "./rounds/04/faults/FAULT-05-hls-enospc-zero-byte-poisoning/reproduce",
+    "extra_cmds": [
+      "./rounds/04/faults/FAULT-05-hls-enospc-zero-byte-poisoning/reproduce --skip-passive-wait"
+    ],
+    "has_ui": false,
+    "readme_rel": "faults/FAULT-05-hls-enospc-zero-byte-poisoning/README.md",
+    "review_rel": "faults/FAULT-05-hls-enospc-zero-byte-poisoning/review.md",
+    "evidence_files": [
+      {
+        "name": "run-summary.json",
+        "rel": "faults/FAULT-05-hls-enospc-zero-byte-poisoning/evidence/run-summary.json",
+        "content": "{\n  \"fault_id\": \"FAULT-05\",\n  \"property_id\": \"PROP-31\",\n  \"target_version\": \"12.4.0\",\n  \"target_commit\": \"83d0d0e7f76e23e2e085c8ff67d28b772d35967d\",\n  \"target_image\": \"jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771\",\n  \"elapsed_s\": 94.64,\n  \"controls\": {\n    \"clean_transcode\": {\n      \"status\": 200,\n      \"bytes\": 139496,\n      \"ffprobe\": {\n        \"valid\": true,\n        \"size\": 139496,\n        \"returncode\": 0,\n        \"streams\": [\n          \"video:h264\",\n          \"audio:aac\"\n        ],\n        \"duration\": 10.4722,\n        \"stderr\": \"\"\n      }\n    },\n    \"explicit_active_encodings_recovery\": {\n      \"delete_status\": 204,\n      \"retry_status\": 200,\n      \"retry_bytes\": 139496,\n      \"ffprobe\": {\n        \"valid\": true,\n        \"size\": 139496,\n        \"returncode\": 0,\n        \"streams\": [\n          \"video:h264\",\n          \"audio:aac\"\n        ],\n        \"duration\": 10.4722,\n        \"stderr\": \"\"\n      }\n    },\n    \"all_passed\": true\n  },\n  \"violations\": {\n    \"enospc_zero_byte\": {\n      \"under_enospc_status\": 200,\n      \"under_enospc_bytes\": 0,\n      \"immediate_retry_status\": 200,\n      \"immediate_retry_bytes\": 0,\n      \"files_under_enospc\": [\n        {\n          \"name\": \"e5af42a5fb107810f98b90cb92af6dfa.m3u8\",\n          \"bytes\": 0\n        },\n        {\n          \"name\": \"e5af42a5fb107810f98b90cb92af6dfa0.ts\",\n          \"bytes\": 0\n        },\n        {\n          \"name\": \"e5af42a5fb107810f98b90cb92af6dfa1.ts\",\n          \"bytes\": 0\n        }\n      ]\n    },\n    \"passive_70s_wait\": {\n      \"skipped\": false,\n      \"wait_seconds\": 70,\n      \"status\": 200,\n      \"bytes\": 0,\n      \"auto_recovered\": false,\n      \"files\": [\n        {\n          \"name\": \"e5af42a5fb107810f98b90cb92af6dfa.m3u8\",\n          \"bytes\": 0\n        },\n        {\n          \"name\": \"e5af42a5fb107810f98b90cb92af6dfa0.ts\",\n          \"bytes\": 0\n        },\n        {\n          \"name\": \"e5af42a5fb107810f98b90cb92af6dfa1.ts\",\n          \"bytes\": 0\n        }\n      ]\n    },\n    \"partial_36kib_truncation\": {\n      \"status\": 200,\n      \"bytes\": 36864,\n      \"clean_reference_bytes\": 139496,\n      \"ffprobe\": {\n        \"valid\": true,\n        \"size\": 36864,\n        \"returncode\": 0,\n        \"streams\": [\n          \"video:h264\",\n          \"audio:aac\"\n        ],\n        \"duration\": 2.796444,\n        \"stderr\": \"\"\n      }\n    }\n  },\n  \"reproduced\": true\n}\n"
+      },
+      {
+        "name": "stdout.txt",
+        "rel": "faults/FAULT-05-hls-enospc-zero-byte-poisoning/evidence/stdout.txt",
+        "content": "\n==============================================================================\nFAULT-05 (PROP-31): HLS ENOSPC HTTP 200 Zero-Byte / Truncated Segment & Passive Non-Recovery\nTarget: Jellyfin 12.4.0 (jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771)\n==============================================================================\n\n[1/5] Control A: Clean HLS transcode with free space...\n      Clean 0.ts: HTTP 200, 139496 B, ffprobe valid=True streams=['video:h264', 'audio:aac']\n[2/5] Trigger Arm 1: Fill /cache/transcodes to 0 B free -> request 0.ts...\n      Under ENOSPC: HTTP 200, 0 B, files=[{'name': 'e5af42a5fb107810f98b90cb92af6dfa.m3u8', 'bytes': 0}, {'name': 'e5af42a5fb107810f98b90cb92af6dfa0.ts', 'bytes': 0}, {'name': 'e5af42a5fb107810f98b90cb92af6dfa1.ts', 'bytes': 0}]\n      Immediate retry after freeing space (same PlaySessionId): HTTP 200, 0 B\n[3/5] Trigger Arm 2 (CTRL-F05): Waiting 70s passively to test 60s auto-clean kill timer...\n      After 70s passive wait: HTTP 200, 0 B (auto_recovered=False)\n[4/5] Control B (CTRL-F05): Explicit DELETE /Videos/ActiveEncodings -> retry same PlaySessionId...\n      DELETE ActiveEncodings=204 -> same PlaySessionId retry: HTTP 200, 139496 B, ffprobe valid=True streams=['video:h264', 'audio:aac']\n[5/5] Trigger Arm 3 (CTRL-F05): Leave 36 KiB free on tmpfs -> partial non-zero truncation...\n      36 KiB free 0.ts: HTTP 200, 36864 B (vs clean 139496 B), ffprobe valid=True duration=2.796444\n\n------------------------------------------------------------------------------\nCONTROL   : PASS \u2014 Clean transcode + explicit DELETE /Videos/ActiveEncodings recovery\n            clean=139496 B (ffprobe valid=True), post-DELETE same-session=139496 B (ffprobe valid=True)\nEXPECTED  : HLS segment request under ENOSPC fails with non-2xx error, cleans failed 0-byte/truncated file, and recovers automatically once space is restored.\nACTUAL    : 0 B free -> HTTP 200 / 0 B; post-recovery immediate retry -> HTTP 200 / 0 B; after 70s passive wait -> HTTP 200 / 0 B; 36 KiB free -> HTTP 200 serving truncated 36864 B (vs 139496 B clean).\nVERDICT   : DEFECT REPRODUCED\n------------------------------------------------------------------------------\n\n"
+      }
+    ],
+    "videos": [],
+    "images": [],
+    "readme_len": 10673
+  },
+  {
+    "dir": "FAULT-07-rejected-admin-delete-side-effects",
+    "id": "FAULT-07",
+    "merged_from": [
+      "R2 FAULT-07",
+      "R3 FAULT-R3-04",
+      "R3 CTRL-F07"
+    ],
+    "property": "PROP-03 (rev 2)",
+    "category": "Functional Correctness & Data Integrity",
+    "surface": "Backend + Shipped Web UI (#/dashboard/users)",
+    "title": "Rejected Sole-Admin Delete (Exposed in Shipped Web UI) Revokes Active Token, Ejects Session & Deletes Private Playlists",
+    "plain": "UserController.DeleteUser revokes all user tokens and removes playlists BEFORE UserManager.DeleteUserAsync enforces the sole-user (HTTP 500) and sole-admin (HTTP 400) guards. Moreover, Jellyfin's shipped Users dashboard exposes an active Delete menu option on the sole admin card, so 3 clicks reject the delete while ejecting the admin to #/login (401) and permanently deleting their private playlists in SQLite.",
+    "why_care": "100% deterministic destructive side effects (irreversible private playlist deletion + forced logout) on a rejected request directly clickable in the shipped admin dashboard.",
+    "expected": "Rejected DELETE /Users/{soleAdminId} performs zero destructive side effects: token remains 200 and private playlists stay intact.",
+    "observed": "userCount==1: DELETE=500, token=401, private playlist deleted in SQLite (404 after re-login). adminCount==1,userCount==2 + Web UI: active Delete on admin card -> DELETE=400 -> token=401 -> Chrome ejected to #/login -> private playlist deleted in SQLite (404 after re-login).",
+    "controls": "PASS \u2014 adminCount==2 deleting expendable admin2 returned 204 while admin1 stayed 200.",
+    "sources": [
+      "Jellyfin.Api/Controllers/UserController.cs:155-167 (L163-164 side effects before L165 DeleteUserAsync)",
+      "Jellyfin.Server.Implementations/Users/UserManager.cs:371-416 (L387-394 HTTP 500, L396-406 HTTP 400)",
+      "Emby.Server.Implementations/Playlists/PlaylistManager.cs:567-596"
+    ],
+    "uncertainties": "Underlying media files are preserved (DeleteFileLocation=false). Shared-playlist ownership transfer (PlaylistManager.cs:572-578) is confirmed in source but had an empirical measurement gap in R3 CTRL-F07-2; empirical claims here are scoped to private playlists and token revocation.",
+    "repro_cmd": "./rounds/04/faults/FAULT-07-rejected-admin-delete-side-effects/reproduce",
+    "extra_cmds": [
+      "./rounds/04/faults/FAULT-07-rejected-admin-delete-side-effects/reproduce --media-dir /tmp/fault07-media"
+    ],
+    "has_ui": true,
+    "readme_rel": "faults/FAULT-07-rejected-admin-delete-side-effects/README.md",
+    "review_rel": "faults/FAULT-07-rejected-admin-delete-side-effects/review.md",
+    "evidence_files": [
+      {
+        "name": "run-summary.json",
+        "rel": "faults/FAULT-07-rejected-admin-delete-side-effects/evidence/run-summary.json",
+        "content": "{\n  \"fault_id\": \"FAULT-07\",\n  \"merged_reports\": [\n    \"FAULT-07\",\n    \"FAULT-R3-04\"\n  ],\n  \"property_id\": \"PROP-03\",\n  \"target_version\": \"12.4.0\",\n  \"target_commit\": \"83d0d0e7f76e23e2e085c8ff67d28b772d35967d\",\n  \"target_image\": \"jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771\",\n  \"elapsed_s\": 116.72,\n  \"control_two_admins\": {\n    \"delete_status\": 204,\n    \"admin1_me_status\": 200,\n    \"deleted_user_get_status\": 404,\n    \"passed\": true\n  },\n  \"stratum_1_user_count_1_http_500\": {\n    \"delete_status\": 500,\n    \"old_token_me_status\": 401,\n    \"relogin_ok\": true,\n    \"playlist_in_db_before\": true,\n    \"playlist_in_db_after\": false,\n    \"playlist_api_after_relogin\": 404,\n    \"confirmed\": true\n  },\n  \"stratum_2_admin_1_users_2_http_400\": {\n    \"delete_status\": 400,\n    \"old_token_me_status\": 401,\n    \"remaining_users\": [\n      \"admin\",\n      \"viewer\"\n    ],\n    \"playlist_in_db_before\": true,\n    \"playlist_in_db_after\": false,\n    \"playlist_api_after_relogin\": 404,\n    \"ui_evidence\": {\n      \"video\": \"fault07-sole-admin-delete-ejection.mp4\",\n      \"screenshots\": [\n        \"01-dashboard-users-initial.png\",\n        \"02-sole-admin-delete-menu-open.png\",\n        \"03-confirm-delete-dialog.png\",\n        \"04-forced-login-ejection.png\"\n      ],\n      \"delete_affordance_active_on_sole_admin\": true,\n      \"browser_delete_http_status\": 400,\n      \"post_reload_state\": {\n        \"hash\": \"#/login?serverid=8bc617b9f31b49f7983d5cc783313401&url=%2Fdashboard%2Fusers\",\n        \"onLogin\": true\n      }\n    },\n    \"confirmed\": true\n  },\n  \"reproduced\": true\n}\n"
+      },
+      {
+        "name": "stdout.txt",
+        "rel": "faults/FAULT-07-rejected-admin-delete-side-effects/evidence/stdout.txt",
+        "content": "\n==============================================================================\nFAULT-07 + FAULT-R3-04 (PROP-03): Rejected Sole-Admin Delete Revokes Token, Ejects Web UI & Deletes Private Playlists\nTarget: Jellyfin 12.4.0 (jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771)\n==============================================================================\n\n[1/3] Stratum 1 (isolated userCount == 1 -> InvalidOperationException HTTP 500)...\n      userCount==1: DELETE=500, old_token /Users/Me=401, relogin_ok=True, playlist pre_db=True -> post_db=False, post_api=404\n[2/3] Control (adminCount == 2: delete expendable admin2 -> HTTP 204, admin1 intact)...\n      adminCount==2 control: DELETE=204, admin1 /Users/Me=200, admin2 GET=404\n[3/3] Stratum 2 (adminCount == 1, userCount == 2 -> ArgumentException HTTP 400 + Web UI)...\n      adminCount==1,userCount==2: DELETE=400, old_token=401, remaining_users=['admin', 'viewer'], playlist pre_db=True -> post_db=False, post_api=404\n\n------------------------------------------------------------------------------\nCONTROL   : PASS \u2014 adminCount == 2 deleting expendable admin2\n            DELETE=204, admin1 /Users/Me=200\nEXPECTED  : Rejected DELETE /Users/{soleAdminId} leaves admin token live (200) and private playlists intact.\nACTUAL    : userCount==1: DELETE=500, token=401, playlist_in_db=False (api=404); userCount==2: DELETE=400, token=401, playlist_in_db=False (api=404); Web UI ejected to #/login=True\nVERDICT   : DEFECT REPRODUCED\n------------------------------------------------------------------------------\n\n"
+      }
+    ],
+    "videos": [
+      {
+        "name": "fault07-sole-admin-delete-ejection.mp4",
+        "rel": "faults/FAULT-07-rejected-admin-delete-side-effects/media/fault07-sole-admin-delete-ejection.mp4",
+        "size_kb": "103.8 KB"
+      }
+    ],
+    "images": [
+      {
+        "name": "01-dashboard-users-initial.png",
+        "rel": "faults/FAULT-07-rejected-admin-delete-side-effects/media/01-dashboard-users-initial.png"
+      },
+      {
+        "name": "02-sole-admin-delete-menu-open.png",
+        "rel": "faults/FAULT-07-rejected-admin-delete-side-effects/media/02-sole-admin-delete-menu-open.png"
+      },
+      {
+        "name": "03-confirm-delete-dialog.png",
+        "rel": "faults/FAULT-07-rejected-admin-delete-side-effects/media/03-confirm-delete-dialog.png"
+      },
+      {
+        "name": "04-forced-login-ejection.png",
+        "rel": "faults/FAULT-07-rejected-admin-delete-side-effects/media/04-forced-login-ejection.png"
+      }
+    ],
+    "readme_len": 10267
+  },
+  {
+    "dir": "FAULT-08-login-lockout-counter-and-admin-disable",
+    "id": "FAULT-08",
+    "merged_from": [
+      "R2 FAULT-08"
+    ],
+    "property": "PROP-21 (rev 2, Part 2)",
+    "category": "Functional Correctness & Policy (Partially Disputed)",
+    "surface": "Backend + Web UI (#/login)",
+    "title": "Failed-Login Lockout Double-Increments InvalidLoginAttemptCount (2 -> 4) and Disables Sole Administrator",
+    "plain": "When LoginAttemptsBeforeLockout is configured (or set to 0, which UpdatePolicyAsync silently maps to 3), UserManager.AuthenticateUser persists the incremented count via SaveChangesAsync() upon lockout AND unconditionally runs ExecuteUpdateAsync(+1), recording 3 wrong passwords as 4 (2 -> 4). It also sets IsDisabled=true on the sole administrator (contradicting UpdateUserPolicy's 'Administrators cannot be disabled'), rejecting even the correct password (403) and invalidating pre-existing active admin tokens (401).",
+    "why_care": "The counter double-increment (2 -> 4) is an unambiguous accounting bug. Disabling the sole admin (and mapping 0 -> 3) locks out even an active admin tab with 3 unauthenticated requests; developers should adjudicate whether admin lockout is intended brute-force hardening or a DoS footgun.",
+    "expected": "(1) 3 failed logins record InvalidLoginAttemptCount == 3 (never 4); (2) Policy adjudication on whether lockout should disable the sole administrator.",
+    "observed": "threshold=3: counts=[1, 2, 4], IsDisabled=True, enabled_admins=[], attempt 4 with correct password=403 (toast: 'contact your server administrator'), pre-existing admin token=401. threshold=0 silently stored 3 and locked out with count=4.",
+    "controls": "PASS \u2014 Untouched default sole admin (LoginAttemptsBeforeLockout=null) survived 5 wrong passwords (counts=[1,2,3,4,5], IsDisabled=False) and logged in with correct password (200).",
+    "sources": [
+      "Jellyfin.Server.Implementations/Users/UserManager.cs:678-707 (L680/685-687 SaveChangesAsync + L696-699 ExecuteUpdateAsync double-increment), 848-928 (L863-868 0=>3)",
+      "Jellyfin.Api/Controllers/UserController.cs:436-451 ('Administrators cannot be disabled')"
+    ],
+    "uncertainties": "Two separable issues: (1) double-increment 2 -> 4 is unambiguously a bug; (2) disabling administrators on lockout is a disputed security-vs-availability policy call (defaults to disabled on fresh installs).",
+    "repro_cmd": "./rounds/04/faults/FAULT-08-login-lockout-counter-and-admin-disable/reproduce",
+    "extra_cmds": [
+      "./rounds/04/faults/FAULT-08-login-lockout-counter-and-admin-disable/reproduce --media-dir /tmp/fault08-media"
+    ],
+    "has_ui": true,
+    "readme_rel": "faults/FAULT-08-login-lockout-counter-and-admin-disable/README.md",
+    "review_rel": "faults/FAULT-08-login-lockout-counter-and-admin-disable/review.md",
+    "evidence_files": [
+      {
+        "name": "run-summary.json",
+        "rel": "faults/FAULT-08-login-lockout-counter-and-admin-disable/evidence/run-summary.json",
+        "content": "{\n  \"fault_id\": \"FAULT-08\",\n  \"property_id\": \"PROP-21\",\n  \"target_version\": \"12.4.0\",\n  \"target_commit\": \"83d0d0e7f76e23e2e085c8ff67d28b772d35967d\",\n  \"target_image\": \"jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771\",\n  \"elapsed_s\": 116.37,\n  \"control_default_lockout_disabled\": {\n    \"passed\": true,\n    \"steps\": [\n      {\n        \"attempt\": 1,\n        \"login_status\": 401,\n        \"is_disabled\": false,\n        \"invalid_login_attempt_count\": 1\n      },\n      {\n        \"attempt\": 2,\n        \"login_status\": 401,\n        \"is_disabled\": false,\n        \"invalid_login_attempt_count\": 2\n      },\n      {\n        \"attempt\": 3,\n        \"login_status\": 401,\n        \"is_disabled\": false,\n        \"invalid_login_attempt_count\": 3\n      },\n      {\n        \"attempt\": 4,\n        \"login_status\": 401,\n        \"is_disabled\": false,\n        \"invalid_login_attempt_count\": 4\n      },\n      {\n        \"attempt\": 5,\n        \"login_status\": 401,\n        \"is_disabled\": false,\n        \"invalid_login_attempt_count\": 5\n      }\n    ],\n    \"correct_password_after_5_failures_status\": 200\n  },\n  \"trigger_threshold_3\": {\n    \"steps\": [\n      {\n        \"attempt\": 1,\n        \"login_status\": 401,\n        \"is_disabled\": false,\n        \"invalid_login_attempt_count\": 1\n      },\n      {\n        \"attempt\": 2,\n        \"login_status\": 401,\n        \"is_disabled\": false,\n        \"invalid_login_attempt_count\": 2\n      },\n      {\n        \"attempt\": 3,\n        \"login_status\": 401,\n        \"is_disabled\": true,\n        \"invalid_login_attempt_count\": 4\n      }\n    ],\n    \"attempt_4_correct_password_status\": 403,\n    \"count_after_attempt_4\": 4,\n    \"preexisting_admin_token_status_after_lockout\": 401,\n    \"enabled_admins_left\": []\n  },\n  \"trigger_threshold_0_footgun\": {\n    \"submitted_threshold\": 0,\n    \"stored_threshold\": 3,\n    \"disabled_after_3_attempts\": true,\n    \"count_after_3_attempts\": 4\n  },\n  \"ui_evidence\": {\n    \"video\": \"fault08-sole-admin-login-lockout.mp4\",\n    \"screenshots\": [\n      \"01-login-screen-initial.png\",\n      \"02-locked-out-after-3-wrong-attempts.png\",\n      \"03-correct-password-rejected-after-reload.png\"\n    ],\n    \"post_correct_password_ui_state\": {\n      \"hash\": \"#/login\",\n      \"stillOnLogin\": true,\n      \"toastOrErrorText\": [\n        \"You are not authorized to access the server at this time. Please contact your server administrator for more information.\"\n      ]\n    }\n  },\n  \"reproduced\": true\n}\n"
+      },
+      {
+        "name": "stdout.txt",
+        "rel": "faults/FAULT-08-login-lockout-counter-and-admin-disable/evidence/stdout.txt",
+        "content": "\n==============================================================================\nFAULT-08 (PROP-21 Part 2): Failed-Login Lockout Double-Increments Counter (2->4) & Disables Sole Admin\nTarget: Jellyfin 12.4.0 (jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771)\n==============================================================================\n\n[1/3] Control: Default sole admin (lockout disabled) survives 5 wrong passwords...\n      Default control: counts=[1, 2, 3, 4, 5], disabled=False, correct_pw_status=200\n[2/3] Trigger A: LoginAttemptsBeforeLockout = 3 -> 3 wrong passwords...\n      Step-by-step counts=[1, 2, 4] (expected [1, 2, 3]!), disabled=[False, False, True], attempt4_correct_pw=403, count_after_4=4, preexisting_token_status=401, enabled_admins=[]\n[3/3] Trigger B: LoginAttemptsBeforeLockout = 0 (mapped internally to 3)...\n      Setting 0 -> stored threshold=3, after 3 bad attempts: disabled=True, count=4\n\n------------------------------------------------------------------------------\nCONTROL   : PASS \u2014 Default sole admin (LoginAttemptsBeforeLockout = null) after 5 wrong passwords\n            counts=[1,2,3,4,5], disabled=False, correct_pw=200\nEXPECTED  : (1) After 3 sequential wrong passwords, InvalidLoginAttemptCount == 3 (not 4); (2) Sole administrator policy survival (disputed policy question for developers).\nACTUAL    : threshold=3: counts=[1, 2, 4] (jumped 2->4!), IsDisabled=True, enabled_admins=[], correct_pw_attempt4=403, preexisting_token=401; setting threshold=0 silently stored 3 and locked out with count=4.\nVERDICT   : DEFECT REPRODUCED\n------------------------------------------------------------------------------\n\n"
+      }
+    ],
+    "videos": [
+      {
+        "name": "fault08-sole-admin-login-lockout.mp4",
+        "rel": "faults/FAULT-08-login-lockout-counter-and-admin-disable/media/fault08-sole-admin-login-lockout.mp4",
+        "size_kb": "63.4 KB"
+      }
+    ],
+    "images": [
+      {
+        "name": "01-login-screen-initial.png",
+        "rel": "faults/FAULT-08-login-lockout-counter-and-admin-disable/media/01-login-screen-initial.png"
+      },
+      {
+        "name": "02-locked-out-after-3-wrong-attempts.png",
+        "rel": "faults/FAULT-08-login-lockout-counter-and-admin-disable/media/02-locked-out-after-3-wrong-attempts.png"
+      },
+      {
+        "name": "03-correct-password-rejected-after-reload.png",
+        "rel": "faults/FAULT-08-login-lockout-counter-and-admin-disable/media/03-correct-password-rejected-after-reload.png"
+      }
+    ],
+    "readme_len": 10552
+  },
+  {
+    "dir": "FAULT-R3-01-shared-playlist-visibility-reorder",
+    "id": "FAULT-R3-01",
+    "merged_from": [
+      "R3 FAULT-R3-01"
+    ],
+    "property": "PROP-24 (rev 2)",
+    "category": "Functional Correctness",
+    "surface": "Backend + Web UI (Playlist Drag-and-Drop)",
+    "title": "Shared Playlist Visibility-Filtered Forward Reordering Returns HTTP 204 While Misplacing Item & Snapping Back on Reload",
+    "plain": "When a shared playlist contains an item hidden from an editor via BlockedTags/parental visibility (e.g., [V1, H1, V2, V3], editor sees [V1, V2, V3]), dragging V1 forward (0 -> 1) returns HTTP 204 and optimistically reorders the DOM to [V2, V1, V3], yet PlaylistManager.MoveItemAsync selects V1 itself as predecessor before removing it\u2014persisting [H1, V1, V2, V3] so the UI snaps back to [V1, V2, V3] on reload. Move-to-end (0 -> 2 on [V1, V2, H1, V3]) compares visible index 2 against full length 3 and persists [V2, H1, V1, V3] (editor sees [V2, V1, V3]).",
+    "why_care": "Collaborators on shared playlists with parental/tag filters see drag-and-drop silently accepted (204) only for items to snap back or jump to the wrong position on refresh.",
+    "expected": "Forward 0 -> 1 yields editor [V2, V1, V3]; move-to-end 0 -> 2 yields editor [V2, V3, V1], persisting across reload & restart.",
+    "observed": "0 -> 1: HTTP 204, Chrome optimistic [V2, V1, V3] snapped back to [V1, V2, V3] on reload (owner [H1, V1, V2, V3]); 0 -> 2: HTTP 204, owner [V2, H1, V1, V3], editor [V2, V1, V3]. Identical after cold restart.",
+    "controls": "PASS (2/2) \u2014 All-visible [V1,V2,V3] 0 -> 1 persisted [V2,V1,V3]; reverse move V3 (2 -> 0) with hidden H1 persisted [V3,V1,V2].",
+    "sources": [
+      "Emby.Server.Implementations/Playlists/PlaylistManager.cs:304-312, 314-361 (L323 IsVisible, L333-336 predecessor before removal, L349 visible index vs full Count)",
+      "Jellyfin.Api/Controllers/PlaylistsController.cs:408-435, 508-568",
+      "MediaBrowser.Controller/Playlists/Playlist.cs:159-162, 234-258"
+    ],
+    "uncertainties": "Order-only defect (zero item loss; hidden subsequence preserved). Requires parental/tag visibility hiding (BaseItem.IsVisible), not EnabledFolders alone. Distinct from duplicate-occurrence entryId GUID matching.",
+    "repro_cmd": "./rounds/04/faults/FAULT-R3-01-shared-playlist-visibility-reorder/reproduce",
+    "extra_cmds": [
+      "./rounds/04/faults/FAULT-R3-01-shared-playlist-visibility-reorder/reproduce --media-dir /tmp/fault-r3-01-media"
+    ],
+    "has_ui": true,
+    "readme_rel": "faults/FAULT-R3-01-shared-playlist-visibility-reorder/README.md",
+    "review_rel": "faults/FAULT-R3-01-shared-playlist-visibility-reorder/review.md",
+    "evidence_files": [
+      {
+        "name": "run-summary.json",
+        "rel": "faults/FAULT-R3-01-shared-playlist-visibility-reorder/evidence/run-summary.json",
+        "content": "{\n  \"fault_id\": \"FAULT-R3-01\",\n  \"property_id\": \"PROP-24\",\n  \"target_version\": \"12.4.0\",\n  \"target_commit\": \"83d0d0e7f76e23e2e085c8ff67d28b772d35967d\",\n  \"target_image\": \"jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771\",\n  \"elapsed_s\": 114.39,\n  \"controls\": {\n    \"all_visible_0_to_1\": {\n      \"status\": 204,\n      \"editor\": [\n        \"V2_Beta\",\n        \"V1_Alpha\",\n        \"V3_Gamma\"\n      ],\n      \"post_restart\": [\n        \"V2_Beta\",\n        \"V1_Alpha\",\n        \"V3_Gamma\"\n      ]\n    },\n    \"reverse_2_to_0\": {\n      \"status\": 204,\n      \"owner\": [\n        \"V3_Gamma\",\n        \"V1_Alpha\",\n        \"H1_Hidden\",\n        \"V2_Beta\"\n      ],\n      \"editor\": [\n        \"V3_Gamma\",\n        \"V1_Alpha\",\n        \"V2_Beta\"\n      ],\n      \"post_restart\": [\n        \"V3_Gamma\",\n        \"V1_Alpha\",\n        \"V2_Beta\"\n      ]\n    },\n    \"all_passed\": true\n  },\n  \"violations\": {\n    \"forward_0_to_1\": {\n      \"status\": 204,\n      \"expected_editor\": [\n        \"V2_Beta\",\n        \"V1_Alpha\",\n        \"V3_Gamma\"\n      ],\n      \"observed_owner\": [\n        \"H1_Hidden\",\n        \"V1_Alpha\",\n        \"V2_Beta\",\n        \"V3_Gamma\"\n      ],\n      \"observed_editor\": [\n        \"V1_Alpha\",\n        \"V2_Beta\",\n        \"V3_Gamma\"\n      ],\n      \"post_restart_owner\": [\n        \"H1_Hidden\",\n        \"V1_Alpha\",\n        \"V2_Beta\",\n        \"V3_Gamma\"\n      ],\n      \"post_restart_editor\": [\n        \"V1_Alpha\",\n        \"V2_Beta\",\n        \"V3_Gamma\"\n      ]\n    },\n    \"move_to_end_0_to_2\": {\n      \"status\": 204,\n      \"expected_editor\": [\n        \"V2_Beta\",\n        \"V3_Gamma\",\n        \"V1_Alpha\"\n      ],\n      \"observed_owner\": [\n        \"V2_Beta\",\n        \"H1_Hidden\",\n        \"V1_Alpha\",\n        \"V3_Gamma\"\n      ],\n      \"observed_editor\": [\n        \"V2_Beta\",\n        \"V1_Alpha\",\n        \"V3_Gamma\"\n      ],\n      \"post_restart_owner\": [\n        \"V2_Beta\",\n        \"H1_Hidden\",\n        \"V1_Alpha\",\n        \"V3_Gamma\"\n      ],\n      \"post_restart_editor\": [\n        \"V2_Beta\",\n        \"V1_Alpha\",\n        \"V3_Gamma\"\n      ]\n    }\n  },\n  \"ui_evidence\": {\n    \"video\": \"fault-r3-01-playlist-reorder-snapback.mp4\",\n    \"screenshots\": [\n      \"01-initial-editor-order.png\",\n      \"02-optimistic-dom-after-drag.png\",\n      \"03-snapback-after-reload.png\"\n    ],\n    \"initial_dom_order\": [\n      \"V1_Alpha\",\n      \"V2_Beta\",\n      \"V3_Gamma\"\n    ],\n    \"optimistic_dom_after_drag\": [\n      \"V2_Beta\",\n      \"V1_Alpha\",\n      \"V3_Gamma\"\n    ],\n    \"post_reload_dom_order\": [\n      \"V1_Alpha\",\n      \"V2_Beta\",\n      \"V3_Gamma\"\n    ],\n    \"captured_move_requests\": [\n      {\n        \"url\": \"http://127.0.0.1:47923/Playlists/613d428080b43f53663531e65d18ef3b/Items/04b2b4947bcae0d0718ca3c5bf8d5249/Move/1\",\n        \"status\": 204\n      }\n    ]\n  },\n  \"reproduced\": true\n}\n"
+      },
+      {
+        "name": "stdout.txt",
+        "rel": "faults/FAULT-R3-01-shared-playlist-visibility-reorder/evidence/stdout.txt",
+        "content": "\n==============================================================================\nFAULT-R3-01 (PROP-24): Shared Playlist Visibility-Filtered Forward Reordering Returns 204 & Snaps Back\nTarget: Jellyfin 12.4.0 (jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771)\n==============================================================================\n\n[1/4] Control A: All-visible [V1,V2,V3] move V1 (0 -> 1)...\n      HTTP 204 -> editor=['V2_Beta', 'V1_Alpha', 'V3_Gamma']\n[2/4] Control B: Reverse move [V1,H1,V2,V3] move V3 (2 -> 0)...\n      HTTP 204 -> owner=['V3_Gamma', 'V1_Alpha', 'H1_Hidden', 'V2_Beta'], editor=['V3_Gamma', 'V1_Alpha', 'V2_Beta']\n[3/4] Witness 1 (0 -> 1): Executing real Chrome drag-and-drop & recording MP4...\n      Witness 1: HTTP 204 -> owner=['H1_Hidden', 'V1_Alpha', 'V2_Beta', 'V3_Gamma'], editor=['V1_Alpha', 'V2_Beta', 'V3_Gamma'] (expected editor [V2,V1,V3])\n[4/4] Witness 2 (0 -> 2): [V1,V2,H1,V3] move V1 to end (0 -> 2) + cold restart check...\n      Witness 2: HTTP 204 -> owner=['V2_Beta', 'H1_Hidden', 'V1_Alpha', 'V3_Gamma'], editor=['V2_Beta', 'V1_Alpha', 'V3_Gamma'] (expected editor [V2,V3,V1])\n\n------------------------------------------------------------------------------\nCONTROL   : PASS \u2014 All-visible 0->1 AND reverse 2->0 with hidden item\n            all_visible=['V2_Beta', 'V1_Alpha', 'V3_Gamma'], reverse=['V3_Gamma', 'V1_Alpha', 'V2_Beta']\nEXPECTED  : Forward 0->1 yields editor [V2,V1,V3]; move-to-end 0->2 yields editor [V2,V3,V1].\nACTUAL    : 0->1 returned HTTP 204 yet persisted owner=['H1_Hidden', 'V1_Alpha', 'V2_Beta', 'V3_Gamma'] (editor unchanged ['V1_Alpha', 'V2_Beta', 'V3_Gamma'], snaps back on reload); 0->2 returned HTTP 204 yet persisted owner=['V2_Beta', 'H1_Hidden', 'V1_Alpha', 'V3_Gamma'] (editor=['V2_Beta', 'V1_Alpha', 'V3_Gamma']).\nVERDICT   : DEFECT REPRODUCED\n------------------------------------------------------------------------------\n\n"
+      }
+    ],
+    "videos": [
+      {
+        "name": "fault-r3-01-playlist-reorder-snapback.mp4",
+        "rel": "faults/FAULT-R3-01-shared-playlist-visibility-reorder/media/fault-r3-01-playlist-reorder-snapback.mp4",
+        "size_kb": "81.2 KB"
+      }
+    ],
+    "images": [
+      {
+        "name": "01-initial-editor-order.png",
+        "rel": "faults/FAULT-R3-01-shared-playlist-visibility-reorder/media/01-initial-editor-order.png"
+      },
+      {
+        "name": "02-optimistic-dom-after-drag.png",
+        "rel": "faults/FAULT-R3-01-shared-playlist-visibility-reorder/media/02-optimistic-dom-after-drag.png"
+      },
+      {
+        "name": "03-snapback-after-reload.png",
+        "rel": "faults/FAULT-R3-01-shared-playlist-visibility-reorder/media/03-snapback-after-reload.png"
+      }
+    ],
+    "readme_len": 10052
+  },
+  {
+    "dir": "FAULT-R3-02-multiversion-continue-watching-stale-tile",
+    "id": "FAULT-R3-02",
+    "merged_from": [
+      "R3 FAULT-R3-02"
+    ],
+    "property": "PROP-07 (rev 2)",
+    "category": "Functional Correctness",
+    "surface": "Backend SQL + Web UI (Home Continue Watching)",
+    "title": "Completed Alternate Version Leaves Multi-Version Movie Stuck in Continue Watching With Played Checkmark",
+    "plain": "For a merged multi-version movie (Solaris_UHD + Solaris_HD), if the primary version has partial progress (t1) and the user finishes watching the alternate version (Played=true, 0 ticks at t2 > t1), DTO aggregation marks the movie Played=true / 0 ticks, yet the Continue Watching SQL query excludes completed siblings (PlaybackPositionTicks == 0) from inProgressIds. The primary stays stuck in Home Screen Continue Watching across reloads and cold restarts with a Played checkmark and zero progress bar.",
+    "why_care": "Users switching between 4K and 1080p versions see finished movies stuck indefinitely in Continue Watching displaying a contradictory 'Played' checkmark with no progress bar.",
+    "expected": "Completing a merged alternate version clears the primary movie from /Items/Resume and Home Screen Continue Watching (matching single-version movies and DTO Played=true state).",
+    "observed": "Solaris_UHD remained in /Items/Resume=['Solaris_UHD'] across reloads & cold server restart, rendering in Home Continue Watching with hasPlayedCheckmark=True and hasProgressBar=False.",
+    "controls": "PASS (3/3) \u2014 ControlMovie_Single vanished cleanly; direct primary completion cleared /Items/Resume to []; single and batch DTOs both agreed Played=True / 0 ticks (disproving original DTO-omission hypothesis).",
+    "sources": [
+      "Jellyfin.Server.Implementations/Item/BaseItemRepository.TranslateQuery.cs:554-615 (L560-561 inProgress, L590-594 false comment, L595-606 inProgressIds exclusion)",
+      "Emby.Server.Implementations/Library/UserDataManager.cs:269-356 (L339-349), 406-425",
+      "MediaBrowser.Controller/Library/VersionResumeData.cs:23-39"
+    ],
+    "uncertainties": "Recoverable by manually marking the primary version watched. Fix policy (exclude completed siblings in Resume SQL vs change DTO Played aggregation) is a product decision; the contradictory stale tile itself is unambiguous.",
+    "repro_cmd": "./rounds/04/faults/FAULT-R3-02-multiversion-continue-watching-stale-tile/reproduce",
+    "extra_cmds": [
+      "./rounds/04/faults/FAULT-R3-02-multiversion-continue-watching-stale-tile/reproduce --media-dir /tmp/fault-r3-02-media"
+    ],
+    "has_ui": true,
+    "readme_rel": "faults/FAULT-R3-02-multiversion-continue-watching-stale-tile/README.md",
+    "review_rel": "faults/FAULT-R3-02-multiversion-continue-watching-stale-tile/review.md",
+    "evidence_files": [
+      {
+        "name": "run-summary.json",
+        "rel": "faults/FAULT-R3-02-multiversion-continue-watching-stale-tile/evidence/run-summary.json",
+        "content": "{\n  \"fault_id\": \"FAULT-R3-02\",\n  \"property_id\": \"PROP-07\",\n  \"target_version\": \"12.4.0\",\n  \"target_commit\": \"83d0d0e7f76e23e2e085c8ff67d28b772d35967d\",\n  \"target_image\": \"jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771\",\n  \"elapsed_s\": 143.08,\n  \"primary_version\": \"Solaris_UHD\",\n  \"alternate_version\": \"Solaris_HD\",\n  \"controls\": {\n    \"single_version_cleared\": true,\n    \"direct_primary_completion_cleared\": true,\n    \"dto_single_vs_batch_parity_holds\": true,\n    \"all_passed\": true\n  },\n  \"observations\": {\n    \"resume_before\": [\n      \"ControlMovie_Single\",\n      \"Solaris_UHD\"\n    ],\n    \"resume_after_alt_completion\": [\n      \"Solaris_UHD\"\n    ],\n    \"resume_after_cold_restart\": [\n      \"Solaris_UHD\"\n    ],\n    \"resume_after_direct_primary_completion\": [],\n    \"single_dto\": {\n      \"Played\": true,\n      \"PlaybackPositionTicks\": 0,\n      \"PlayedPercentage\": null\n    },\n    \"batch_dto\": {\n      \"Played\": true,\n      \"PlaybackPositionTicks\": 0,\n      \"PlayedPercentage\": null\n    }\n  },\n  \"ui_evidence\": {\n    \"video\": \"fault-r3-02-continue-watching-completed-tile.mp4\",\n    \"screenshots\": [\n      \"01-continue-watching-both-in-progress.png\",\n      \"02-stale-played-checkmark-in-continue-watching.png\",\n      \"03-persists-after-reload.png\"\n    ],\n    \"dom_before_completion\": {\n      \"foundSection\": true,\n      \"tiles\": [\n        {\n          \"title\": \"ControlMovie_Single\",\n          \"hasPlayedCheckmark\": false,\n          \"hasProgressBar\": true\n        },\n        {\n          \"title\": \"Solaris_UHD\",\n          \"hasPlayedCheckmark\": false,\n          \"hasProgressBar\": true\n        }\n      ]\n    },\n    \"dom_after_completion\": {\n      \"foundSection\": true,\n      \"tiles\": [\n        {\n          \"title\": \"ControlMovie_Single\",\n          \"hasPlayedCheckmark\": false,\n          \"hasProgressBar\": true\n        },\n        {\n          \"title\": \"Solaris_UHD\",\n          \"hasPlayedCheckmark\": false,\n          \"hasProgressBar\": true\n        }\n      ]\n    },\n    \"dom_after_second_reload\": {\n      \"foundSection\": true,\n      \"tiles\": [\n        {\n          \"title\": \"Solaris_UHD\",\n          \"hasPlayedCheckmark\": true,\n          \"hasProgressBar\": false\n        }\n      ]\n    }\n  },\n  \"reproduced\": true\n}\n"
+      },
+      {
+        "name": "stdout.txt",
+        "rel": "faults/FAULT-R3-02-multiversion-continue-watching-stale-tile/evidence/stdout.txt",
+        "content": "\n==============================================================================\nFAULT-R3-02 (PROP-07): Completed Alternate Version Leaves Multi-Version Movie Stuck in Continue Watching\nTarget: Jellyfin 12.4.0 (jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771)\n==============================================================================\n\n[1/4] Merged pair: primary=Solaris_UHD, alternate=Solaris_HD; single control=ControlMovie_Single\n      Resume before completion: ['ControlMovie_Single', 'Solaris_UHD']\n[2/4] Checking single DTO vs batch DTO vs /Users/{id}/Items/Resume...\n      Single DTO: Played=True, Ticks=0\n      Batch DTO : Played=True, Ticks=0\n      /Items/Resume after completion: ['Solaris_UHD']\n[3/4] Restarting server to verify stale Resume entry survives cold restart...\n      /Items/Resume after cold restart: ['Solaris_UHD']\n[4/4] Control C: Marking primary version directly watched -> clears /Items/Resume...\n      /Items/Resume after direct primary completion: []\n\n------------------------------------------------------------------------------\nCONTROL   : PASS \u2014 Single-version control + direct-primary completion + DTO parity\n            ControlMovie_Single cleared=True, direct primary cleared=True, DTO parity=True\nEXPECTED  : Completing merged alternate clears primary from /Items/Resume and Home Continue Watching.\nACTUAL    : Primary 'Solaris_UHD' remained in /Items/Resume=['Solaris_UHD'] AND after cold restart=['Solaris_UHD'] while DTO reported Played=True, Ticks=0 (Home UI showed green Played checkmark + no progress bar).\nVERDICT   : DEFECT REPRODUCED\n------------------------------------------------------------------------------\n\n"
+      }
+    ],
+    "videos": [
+      {
+        "name": "fault-r3-02-continue-watching-completed-tile.mp4",
+        "rel": "faults/FAULT-R3-02-multiversion-continue-watching-stale-tile/media/fault-r3-02-continue-watching-completed-tile.mp4",
+        "size_kb": "103.4 KB"
+      }
+    ],
+    "images": [
+      {
+        "name": "01-continue-watching-both-in-progress.png",
+        "rel": "faults/FAULT-R3-02-multiversion-continue-watching-stale-tile/media/01-continue-watching-both-in-progress.png"
+      },
+      {
+        "name": "02-stale-played-checkmark-in-continue-watching.png",
+        "rel": "faults/FAULT-R3-02-multiversion-continue-watching-stale-tile/media/02-stale-played-checkmark-in-continue-watching.png"
+      },
+      {
+        "name": "03-persists-after-reload.png",
+        "rel": "faults/FAULT-R3-02-multiversion-continue-watching-stale-tile/media/03-persists-after-reload.png"
+      }
+    ],
+    "readme_len": 10741
+  },
+  {
+    "dir": "FAULT-R3-03-boxset-displayorder-silent-reset",
+    "id": "FAULT-R3-03",
+    "merged_from": [
+      "R3 FAULT-R3-03"
+    ],
+    "property": "PROP-11 (rev 2, emergent)",
+    "category": "Functional Correctness & Metadata",
+    "surface": "Backend + Web UI (Collection Order & Edit Metadata)",
+    "title": "Adding Items to BoxSet Silently Overwrites Custom DisplayOrder Back to PremiereDate",
+    "plain": "BoxSet() initializes DisplayOrder = 'PremiereDate' (non-empty). When MetadataService.RefreshWithProviders runs BoxSetXmlProvider (e.g., on AddToCollectionAsync when external TMDB is unreachable / requiresRefresh is true), temp.Item = CreateNew() already holds 'PremiereDate', causing MergeDisplayOrder(..., replaceData: false) to ignore both collection.xml and DB DisplayOrder ('SortName'/'Default'), and then shouldReplace=true overwrites the collection back to 'PremiereDate' in SQLite, collection.xml, and the Web UI.",
+    "why_care": "Users curating collections in alphabetical (SortName) or custom (Default) order on offline/LAN servers (or whenever BoxSet metadata refresh triggers) silently lose their display order whenever an item is added.",
+    "expected": "Adding an item to a BoxSet preserves custom DisplayOrder ('SortName' / 'Default') in SQLite, collection.xml, and Web UI across restarts.",
+    "observed": "Box_SortName_Add reset 'SortName' -> 'PremiereDate' (in DB, collection.xml, post-restart API, and Chrome UI flipping [Alpha, Zeta] -> [Zeta, Middle, Alpha] with Edit Metadata showing 'Release date'); Box_Default_Add reset 'Default' -> 'PremiereDate'.",
+    "controls": "PASS (2/2) \u2014 Untouched no-add BoxSet retained 'SortName' across cold restart; PROP-11 single-call duplicate ids=Alpha,Middle,Middle,Zeta stored only 3 distinct SQLite LinkedChildren rows.",
+    "sources": [
+      "MediaBrowser.Controller/Entities/Movies/BoxSet.cs:24-27 (constructor default 'PremiereDate'), 117-129",
+      "MediaBrowser.Providers/Manager/MetadataService.cs:654-666, 788-796, 847, 897-917, 1354, 1472-1484",
+      "Emby.Server.Implementations/Collections/CollectionManager.cs:227-283 (L275-276 QueueRefresh)",
+      "MediaBrowser.LocalMetadata/Savers/BaseXmlSaver.cs:271-274 (confirms <DisplayOrder> IS written)",
+      "Jellyfin.Server.Implementations/Item/ItemPersistenceService.cs:604-613 (SQLite dedup barrier)"
+    ],
+    "uncertainties": "CRITICAL ROUND 4 PRECONDITION DISCOVERY: On online servers where TMDB returns cleanly on initial BoxSet creation, AddToCollectionAsync's Default refresh skips providers (requiresRefresh=false) and preserves SortName; when TMDB is unreachable (air-gapped/offline LAN or blocked host) or whenever BoxSetXmlProvider runs inside RefreshWithProviders, DisplayOrder is deterministically clobbered to PremiereDate.",
+    "repro_cmd": "./rounds/04/faults/FAULT-R3-03-boxset-displayorder-silent-reset/reproduce",
+    "extra_cmds": [
+      "./rounds/04/faults/FAULT-R3-03-boxset-displayorder-silent-reset/reproduce --media-dir /tmp/fault-r3-03-media"
+    ],
+    "has_ui": true,
+    "readme_rel": "faults/FAULT-R3-03-boxset-displayorder-silent-reset/README.md",
+    "review_rel": "faults/FAULT-R3-03-boxset-displayorder-silent-reset/review.md",
+    "evidence_files": [
+      {
+        "name": "run-summary.json",
+        "rel": "faults/FAULT-R3-03-boxset-displayorder-silent-reset/evidence/run-summary.json",
+        "content": "{\n  \"fault_id\": \"FAULT-R3-03\",\n  \"property_id\": \"PROP-11\",\n  \"target_version\": \"12.4.0\",\n  \"target_commit\": \"83d0d0e7f76e23e2e085c8ff67d28b772d35967d\",\n  \"target_image\": \"jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771\",\n  \"elapsed_s\": 120.45,\n  \"controls\": {\n    \"no_add_sortname_pre_db\": \"SortName\",\n    \"no_add_sortname_post_db\": \"SortName\",\n    \"no_add_sortname_post_restart_api\": \"SortName\",\n    \"prop11_sqlite_linked_children_count_for_4_ids_with_dup\": 3,\n    \"all_passed\": true\n  },\n  \"violations\": {\n    \"sortname_add_arm\": {\n      \"pre_db\": \"SortName\",\n      \"pre_xml\": \"SortName\",\n      \"post_db\": \"PremiereDate\",\n      \"post_xml\": \"PremiereDate\",\n      \"post_restart_api\": \"PremiereDate\"\n    },\n    \"default_add_arm\": {\n      \"pre_db\": \"Default\",\n      \"post_db\": \"PremiereDate\",\n      \"post_restart_api\": \"PremiereDate\"\n    }\n  },\n  \"ui_evidence\": {\n    \"video\": \"fault-r3-03-boxset-displayorder-reset.mp4\",\n    \"screenshots\": [\n      \"01-collection-sortname-order-initial.png\",\n      \"02-collection-reverted-to-premieredate.png\",\n      \"03-edit-metadata-shows-release-date.png\"\n    ],\n    \"cards_initial_sortname\": [\n      \"Alpha\",\n      \"Zeta\"\n    ],\n    \"cards_after_add_reload\": [\n      \"Zeta\",\n      \"Middle\",\n      \"Alpha\"\n    ],\n    \"edit_metadata_display_order\": {\n      \"value\": \"PremiereDate\",\n      \"text\": \"Release date\"\n    }\n  },\n  \"reproduced\": true\n}\n"
+      },
+      {
+        "name": "stdout.txt",
+        "rel": "faults/FAULT-R3-03-boxset-displayorder-silent-reset/evidence/stdout.txt",
+        "content": "\n==============================================================================\nFAULT-R3-03 (PROP-11 emergent): Adding Items to BoxSet Silently Overwrites Custom DisplayOrder to PremiereDate\nTarget: Jellyfin 12.4.0 (jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771)\n==============================================================================\n\n[1/3] Pre-mutation verified: control_db='SortName', sort_db='SortName' (xml='SortName'), default_db='Default'\n[2/3] Capturing Chrome Collection UI before/after adding Middle (2010)...\n      Post-add: control_db='SortName', sort_db='PremiereDate' (xml='PremiereDate'), default_db='PremiereDate', Box_Default_Add SQLite LinkedChildren count=3\n[3/3] Restarting server to verify persistence across cold restart...\n\n------------------------------------------------------------------------------\nCONTROL   : PASS \u2014 No-add BoxSet retains DisplayOrder='SortName' across restart + PROP-11 SQLite dedup (3 rows)\n            no_add='SortName', linked_children_rows=3\nEXPECTED  : Adding an item preserves DisplayOrder='SortName' / 'Default'.\nACTUAL    : Box_SortName_Add silently reset 'SortName' -> 'PremiereDate' (xml: 'SortName' -> 'PremiereDate', post-restart API='PremiereDate'); Box_Default_Add reset 'Default' -> 'PremiereDate'.\nVERDICT   : DEFECT REPRODUCED\n------------------------------------------------------------------------------\n\n"
+      }
+    ],
+    "videos": [
+      {
+        "name": "fault-r3-03-boxset-displayorder-reset.mp4",
+        "rel": "faults/FAULT-R3-03-boxset-displayorder-silent-reset/media/fault-r3-03-boxset-displayorder-reset.mp4",
+        "size_kb": "152.0 KB"
+      }
+    ],
+    "images": [
+      {
+        "name": "01-collection-sortname-order-initial.png",
+        "rel": "faults/FAULT-R3-03-boxset-displayorder-silent-reset/media/01-collection-sortname-order-initial.png"
+      },
+      {
+        "name": "02-collection-reverted-to-premieredate.png",
+        "rel": "faults/FAULT-R3-03-boxset-displayorder-silent-reset/media/02-collection-reverted-to-premieredate.png"
+      },
+      {
+        "name": "03-edit-metadata-shows-release-date.png",
+        "rel": "faults/FAULT-R3-03-boxset-displayorder-silent-reset/media/03-edit-metadata-shows-release-date.png"
+      }
+    ],
+    "readme_len": 13246
+  }
+];
+const SECURITY = [
+  {
+    "id": "FAULT-06",
+    "property": "PROP-01",
+    "severity": "High (Security & Availability)",
+    "title": "Cross-User Session Termination via Shared or Forged DeviceId Header",
+    "summary": "Any authenticated non-admin user calling POST /Sessions/Logout with another user's DeviceId header terminates the victim's live playback session because SessionManager.Logout(Device) filters solely by DeviceId without checking UserId.",
+    "source": "Emby.Server.Implementations/Session/SessionManager.cs:478-482, 1836-1859",
+    "report": "../../faults/FAULT-06-cross-user-session-termination-shared-device-id.md"
+  },
+  {
+    "id": "FAULT-09",
+    "property": "PROP-29",
+    "severity": "High (Authorization Bypass)",
+    "title": "WebSocket ScheduledTasksInfoStart Bypasses Admin-Only RequiresElevation Policy",
+    "summary": "Non-admin user receiving HTTP 403 on GET /ScheduledTasks can open /socket?ApiKey=<token>, send ScheduledTasksInfoStart, and receive ScheduledTasksInfo frames leaking all 18 admin-only scheduled tasks.",
+    "source": "Jellyfin.Api/Controllers/ScheduledTasksController.cs:16 vs Jellyfin.Api/WebSocketListeners/ScheduledTasksWebSocketListener.cs:15-89",
+    "report": "../../faults/FAULT-09-websocket-scheduled-tasks-admin-auth-bypass.md"
+  },
+  {
+    "id": "FAULT-10",
+    "property": "PROP-19",
+    "severity": "High (Security & Concurrency)",
+    "title": "QuickConnect Secret Replay Across Devices & Concurrent Multi-User Authorize Race",
+    "summary": "(a) Redeemed QuickConnect secret remains replayable from a different device for up to 10 min; (b) lock-free check-then-act across await AuthenticateDirect allows 2 concurrent multi-user Authorize calls to both return 200 true (last-writer-wins).",
+    "source": "Emby.Server.Implementations/QuickConnect/QuickConnectManager.cs:136-169, 173-184",
+    "report": "../../faults/FAULT-10-quickconnect-secret-replay-and-concurrent-authorize-race.md"
+  },
+  {
+    "id": "FAULT-11",
+    "property": "PROP-20",
+    "severity": "Medium-High (Access-Control Parity)",
+    "title": "QuickConnect Mints Dormant AccessToken for Disabled User That Activates on Re-Enablement",
+    "summary": "QuickConnect calls AuthenticateDirect (skipping UserManager.AuthenticateUser) and mints a persisted Device row / dormant AccessToken for a disabled user (blocked on password login with 403) that silently activates (200) upon re-enablement.",
+    "source": "Emby.Server.Implementations/Session/SessionManager.cs:1711-1782",
+    "report": "../../faults/FAULT-11-quickconnect-disabled-user-dormant-token.md"
+  },
+  {
+    "id": "FAULT-12",
+    "property": "PROP-22",
+    "severity": "High (Credential Invalidation)",
+    "title": "Admin Password Reset (ResetPassword: true) Leaves Pre-Existing User Access Tokens Live",
+    "summary": "POST /Users/Password with ResetPassword:true invalidates the old password (401) without calling RevokeUserTokens, leaving all pre-existing tokens live (200), unlike the normal password-change branch 17 lines later.",
+    "source": "Jellyfin.Api/Controllers/UserController.cs:274-319 (L291-294 vs L311-315)",
+    "report": "../../faults/FAULT-12-admin-password-reset-leaves-tokens-live.md"
+  }
+];
+const DISPROVED = [
+  {
+    "id": "PROP-07 (DTO parity)",
+    "status": "Disproved",
+    "detail": "Single and batch DTO reads both apply VersionResumeData.ApplyTo consistently before and after restart (re-verified inside FAULT-R3-02)."
+  },
+  {
+    "id": "PROP-11 (SQLite duplicates)",
+    "status": "Disproved (SQLite)",
+    "detail": "ItemPersistenceService.cs:604-613 deduplicates non-Playlist LinkedChildren before SQLite write (re-verified inside FAULT-R3-03); CollectionManager still builds in-memory/event duplicates."
+  },
+  {
+    "id": "PROP-06 (Trickplay pruning)",
+    "status": "Disproved (5 arms)",
+    "detail": "TrickplayManager.cs:141-176 checks both local and media paths per width/grid; mid-migration rows preserved under SaveTrickplayWithMedia=false."
+  },
+  {
+    "id": "PROP-10 (Backup active scan)",
+    "status": "Disproved (entry check)",
+    "detail": "BackupService.cs:270-276 fails fast (HTTP 500, zero partial ZIP) when a scan is already running; post-entry TOCTOU untested."
+  },
+  {
+    "id": "PROP-13 (Branding splash)",
+    "status": "Disproved (disk XML)",
+    "detail": "Literal route /System/Configuration/Branding (both casings) preserves SplashscreenLocation verbatim in branding.xml."
+  },
+  {
+    "id": "CTRL-F07-2 (Shared playlist owner)",
+    "status": "Measurement Gap",
+    "detail": "PlaylistManager.cs:572-578 transfers ownership in source, but R3's BaseItems.Data JSON probe did not capture XML OwnerUserId; FAULT-07 claims are scoped strictly to private playlists & tokens."
+  },
+  {
+    "id": "PROP-02 / 16 / 28 / 32",
+    "status": "Deferred (R3)",
+    "detail": "Source-audited in Round 3 but unexecuted within R3 VM budget; no new fault discovery performed in Round 4."
+  }
+];
+const STORAGE_KEY = "jf124_r4_developer_reviews_v1";
+
+let currentSection = "functional";
+let selectedId = PACKAGES[0].id;
+let activeDev = "dev1";
+
+function loadStore() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") || {};
+  } catch {
+    return {};
+  }
+}
+
+function saveField(faultId, devKey, field, value) {
+  const store = loadStore();
+  if (!store[faultId]) store[faultId] = { dev1: {}, dev2: {} };
+  if (!store[faultId][devKey]) store[faultId][devKey] = {};
+  store[faultId][devKey][field] = value;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+  renderSidebar();
+}
+
+function clearForm(faultId, devKey) {
+  if (!confirm(`Clear all ${devKey === 'dev1' ? 'Developer 1' : 'Developer 2'} answers for ${faultId}?`)) return;
+  const store = loadStore();
+  if (store[faultId] && store[faultId][devKey]) {
+    store[faultId][devKey] = {};
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+  }
+  renderMain();
+  renderSidebar();
+}
+
+function devProgressCount(faultId, devKey) {
+  const store = loadStore();
+  const obj = (store[faultId] && store[faultId][devKey]) || {};
+  const keys = ["reproduced", "justified", "defect", "severity", "worthFixing", "regressionTest", "evalTime", "comments"];
+  return keys.filter(k => (obj[k] || "").toString().trim() !== "").length;
+}
+
+function esc(s) {
+  return String(s ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function copyText(text, btn) {
+  navigator.clipboard?.writeText(text).then(() => {
+    const old = btn.textContent;
+    btn.textContent = "Copied!";
+    setTimeout(() => { btn.textContent = old; }, 1400);
+  }).catch(() => {
+    window.prompt("Copy reproduction command:", text);
+  });
+}
+
+function openLightbox(src) {
+  document.getElementById("lightboxImg").src = src;
+  document.getElementById("lightbox").classList.add("open");
+}
+
+function setSection(sec) {
+  currentSection = sec;
+  document.querySelectorAll(".nav-tab").forEach(t => t.classList.remove("active"));
+  document.getElementById("tab-" + sec).classList.add("active");
+  renderSidebar();
+  renderMain();
+}
+
+function selectPackage(id) {
+  selectedId = id;
+  currentSection = "functional";
+  document.querySelectorAll(".nav-tab").forEach(t => t.classList.remove("active"));
+  document.getElementById("tab-functional").classList.add("active");
+  renderSidebar();
+  renderMain();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function renderSidebar() {
+  const q = (document.getElementById("searchBox").value || "").toLowerCase();
+  const container = document.getElementById("sidebarList");
+
+  if (currentSection !== "functional") {
+    container.innerHTML = `<div class="callout" style="font-size:0.82rem;">
+      Viewing <strong>${currentSection === 'security' ? 'Security Manual Review Queue (5)' : 'Disproved &amp; Narrowed Ledger'}</strong>.
+      Switch back to <em>In-Scope (10)</em> to evaluate reproducible packages.
+    </div>`;
+    return;
+  }
+
+  const filtered = PACKAGES.filter(p =>
+    (p.id + " " + p.title + " " + p.property + " " + p.category + " " + p.merged_from.join(" ")).toLowerCase().includes(q)
+  );
+
+  container.innerHTML = filtered.map(p => {
+    const d1 = devProgressCount(p.id, "dev1");
+    const d2 = devProgressCount(p.id, "dev2");
+    return `
+      <div class="fault-item ${p.id === selectedId ? 'active' : ''}" onclick="selectPackage('${p.id}')">
+        <div class="row1">
+          <span class="fault-id">${esc(p.id)}</span>
+          <span class="pill">${esc(p.property.split(' ')[0])}</span>
+        </div>
+        <div class="fault-title">${esc(p.title)}</div>
+        <div class="pills">
+          ${p.videos.length ? '<span class="pill pill-ui">Video + PNGs</span>' : '<span class="pill">Backend Evidence</span>'}
+          <span class="pill ${d1 === 8 ? 'pill-ok' : ''}">D1: ${d1}/8</span>
+          <span class="pill ${d2 === 8 ? 'pill-ok' : ''}">D2: ${d2}/8</span>
+        </div>
+      </div>`;
+  }).join("") || '<div class="callout">No packages match filter.</div>';
+}
+
+function renderReviewForm(p) {
+  const store = loadStore();
+  const vals = (store[p.id] && store[p.id][activeDev]) || {};
+  const label = activeDev === "dev1" ? "Developer 1" : "Developer 2";
+  const opt = (field, options) => {
+    const cur = vals[field] ?? "";
+    return `<option value="" ${cur === "" ? "selected" : ""}>— Unanswered —</option>` +
+      options.map(o => `<option value="${esc(o)}" ${cur === o ? "selected" : ""}>${esc(o)}</option>`).join("");
+  };
+
+  return `
+    <div class="card">
+      <div class="review-header">
+        <div>
+          <h2 style="margin:0;">Independent Developer Evaluation — ${esc(p.id)}</h2>
+          <div style="font-size:0.82rem;color:var(--muted);">Evaluate independently before discussing. Stored locally in your browser; export to Markdown or JSON when done.</div>
+        </div>
+        <div class="dev-tabs">
+          <button class="dev-tab ${activeDev === 'dev1' ? 'active' : ''}" onclick="activeDev='dev1'; renderMain();">Developer 1 (${devProgressCount(p.id,'dev1')}/8)</button>
+          <button class="dev-tab ${activeDev === 'dev2' ? 'active' : ''}" onclick="activeDev='dev2'; renderMain();">Developer 2 (${devProgressCount(p.id,'dev2')}/8)</button>
+        </div>
+      </div>
+
+      <div class="blind-notice">
+        <strong>Independent Review Mode (${label}):</strong> The other developer's answers are hidden in this tab so each evaluation remains independent. Every field starts blank.
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label>Reviewer Name / Handle (optional)</label>
+          <input type="text" value="${esc(vals.reviewer || '')}" placeholder="Leave blank or enter handle"
+                 oninput="saveField('${p.id}','${activeDev}','reviewer',this.value)">
+        </div>
+        <div class="field">
+          <label>1. Reproduced?</label>
+          <select onchange="saveField('${p.id}','${activeDev}','reproduced',this.value)">
+            ${opt("reproduced", ["Yes — independently reproduced", "Yes — deterministic replay only", "No — could not reproduce", "Not attempted"])}
+          </select>
+        </div>
+        <div class="field">
+          <label>2. Is the expected behaviour justified?</label>
+          <select onchange="saveField('${p.id}','${activeDev}','justified',this.value)">
+            ${opt("justified", ["Yes", "Partially", "No", "Unsure"])}
+          </select>
+        </div>
+        <div class="field">
+          <label>3. Genuine software defect?</label>
+          <select onchange="saveField('${p.id}','${activeDev}','defect',this.value)">
+            ${opt("defect", ["Yes", "No — intentional or acceptable behaviour", "Disputed / needs product decision", "Needs more information"])}
+          </select>
+        </div>
+        <div class="field">
+          <label>4. User impact and severity?</label>
+          <select onchange="saveField('${p.id}','${activeDev}','severity',this.value)">
+            ${opt("severity", ["Critical", "High", "Medium", "Low", "None"])}
+          </select>
+        </div>
+        <div class="field">
+          <label>5. Worth fixing?</label>
+          <select onchange="saveField('${p.id}','${activeDev}','worthFixing',this.value)">
+            ${opt("worthFixing", ["Yes — high priority", "Yes — normal/low priority", "Defer", "No"])}
+          </select>
+        </div>
+        <div class="field">
+          <label>6. Permanent regression test warranted?</label>
+          <select onchange="saveField('${p.id}','${activeDev}','regressionTest',this.value)">
+            ${opt("regressionTest", ["Yes", "Only after product/policy decision", "No"])}
+          </select>
+        </div>
+        <div class="field">
+          <label>7. Evaluation time (minutes)</label>
+          <input type="number" min="0" step="1" value="${esc(vals.evalTime || '')}" placeholder="Minutes spent evaluating"
+                 oninput="saveField('${p.id}','${activeDev}','evalTime',this.value)">
+        </div>
+        <div class="field full">
+          <label>8. Reasoning and comments</label>
+          <textarea placeholder="Record independent reasoning, caveats, root-cause assessment, or fix notes..."
+                    oninput="saveField('${p.id}','${activeDev}','comments',this.value)">${esc(vals.comments || '')}</textarea>
+        </div>
+      </div>
+      <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <a class="btn" href="${esc(p.review_rel)}" target="_blank">Open Markdown review.md</a>
+        <button class="btn" onclick="clearForm('${p.id}','${activeDev}')">Clear ${label} Form</button>
+      </div>
+    </div>`;
+}
+
+function renderMain() {
+  const main = document.getElementById("mainPane");
+
+  if (currentSection === "security") {
+    main.innerHTML = `
+      <div class="card">
+        <h2>Security-Sensitive Findings (Separated for Manual Review)</h2>
+        <p style="color:var(--muted);margin-top:0;">
+          These 5 Round 2 findings are intentionally excluded from the functional reproduction queue and contain no automated exploit scripts here.
+          See <a href="security-manual-review.md" target="_blank">security-manual-review.md</a> for full manual triage guidance.
+        </p>
+        <table class="clean">
+          <thead><tr><th>ID</th><th>Property</th><th>R2 Severity</th><th>Summary &amp; Verified Source</th><th>Original Report</th></tr></thead>
+          <tbody>
+            ${SECURITY.map(s => `
+              <tr>
+                <td><strong>${esc(s.id)}</strong></td>
+                <td><code>${esc(s.property)}</code></td>
+                <td><span class="pill pill-danger">${esc(s.severity)}</span></td>
+                <td>
+                  <strong>${esc(s.title)}</strong><br>
+                  <div style="margin-top:4px;color:var(--muted);">${esc(s.summary)}</div>
+                  <div style="margin-top:4px;font-family:ui-monospace,monospace;font-size:0.78rem;">${esc(s.source)}</div>
+                </td>
+                <td><a class="btn" href="${esc(s.report)}" target="_blank">Read R2</a></td>
+              </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>`;
+    return;
+  }
+
+  if (currentSection === "disproved") {
+    main.innerHTML = `
+      <div class="card">
+        <h2>Disproved Hypotheses, Measurement Gaps &amp; Deferred Items</h2>
+        <p style="color:var(--muted);margin-top:0;">
+          Preserved transparently per <code>PROTOCOL.md</code> so no investigated property or disputed nuance is silently discarded.
+          See <a href="consolidation.md" target="_blank">consolidation.md</a> and <a href="../03/rejected-hypotheses.md" target="_blank">rounds/03/rejected-hypotheses.md</a>.
+        </p>
+        <table class="clean">
+          <thead><tr><th>Item</th><th>Status</th><th>Verified Finding &amp; Scope Boundary</th></tr></thead>
+          <tbody>
+            ${DISPROVED.map(d => `
+              <tr>
+                <td><strong>${esc(d.id)}</strong></td>
+                <td><span class="pill ${d.status.startsWith('Disproved') ? 'pill-ok' : 'pill-warn'}">${esc(d.status)}</span></td>
+                <td>${esc(d.detail)}</td>
+              </tr>`).join("")}
+          </tbody>
+        </table>
+      </div>`;
+    return;
+  }
+
+  const p = PACKAGES.find(x => x.id === selectedId) || PACKAGES[0];
+
+  const mediaHtml = (p.videos.length || p.images.length) ? `
+    <div class="card">
+      <h2>Actual Jellyfin 12.4.0 Visual Evidence</h2>
+      ${p.videos.map(v => `
+        <div class="video-wrap">
+          <video controls preload="metadata" src="${esc(v.rel)}"></video>
+          <div style="font-size:0.79rem;color:var(--muted);margin-top:6px;">
+            Recorded live from disposable Jellyfin 12.4.0 in Chrome (1280×720, zero credentials):
+            <code>${esc(v.name)}</code> (${esc(v.size_kb)})
+          </div>
+        </div>`).join("")}
+      ${p.images.length ? `
+        <h3>Critical-Moment Screenshots (click to enlarge)</h3>
+        <div class="thumbs">
+          ${p.images.map(img => `
+            <div class="thumb" onclick="openLightbox('${esc(img.rel)}')">
+              <img src="${esc(img.rel)}" alt="${esc(img.name)}" loading="lazy">
+              <div class="cap">${esc(img.name)}</div>
+            </div>`).join("")}
+        </div>` : ""}
+    </div>` : "";
+
+  const cmdsHtml = [p.repro_cmd, ...p.extra_cmds].map((cmd, idx) => `
+    <div class="cmd-box">
+      <code>${esc(cmd)}</code>
+      <button class="btn btn-dark" onclick="copyText(${JSON.stringify(cmd)}, this)">Copy</button>
+    </div>`).join("");
+
+  main.innerHTML = `
+    <div class="detail-header">
+      <div class="pills">
+        <span class="pill pill-ui">${esc(p.id)}</span>
+        <span class="pill">${esc(p.property)}</span>
+        <span class="pill">${esc(p.category)}</span>
+        <span class="pill">Merged: ${esc(p.merged_from.join(" + "))}</span>
+      </div>
+      <h2>${esc(p.title)}</h2>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+        <a class="btn" href="${esc(p.readme_rel)}" target="_blank">Full Package README.md</a>
+        <a class="btn" href="${esc(p.review_rel)}" target="_blank">Blank review.md</a>
+        <a class="btn" href="consolidation.md" target="_blank">Consolidation Ledger</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Plain-Language Summary &amp; Developer Relevance</h2>
+      <p style="margin-top:0;">${esc(p.plain)}</p>
+      <h3>Why a User or Developer Might Care</h3>
+      <p style="margin:0 0 14px;color:var(--muted);">${esc(p.why_care)}</p>
+      <div class="grid-2">
+        <div class="callout expected"><strong>Expected Behaviour</strong>${esc(p.expected)}</div>
+        <div class="callout observed"><strong>Observed Behaviour (Verified Fresh)</strong>${esc(p.observed)}</div>
+      </div>
+      <div class="callout control" style="margin-top:12px;">
+        <strong>Passing Control(s)</strong>${esc(p.controls)}
+      </div>
+    </div>
+
+    ${mediaHtml}
+
+    <div class="card">
+      <h2>Single-Command Reproduction</h2>
+      <p style="margin-top:0;color:var(--muted);font-size:0.88rem;">
+        Run from the repository root. Prepares a clean disposable Jellyfin <code>12.4.0</code> container, executes passing control(s) and the trigger, runs an independent oracle, prints Expected vs. Actual, and cleans up automatically.
+      </p>
+      ${cmdsHtml}
+    </div>
+
+    <div class="card">
+      <h2>Verified Source Code References (<code>83d0d0e7</code>) &amp; Uncertainties</h2>
+      <ul class="src-list">
+        ${p.sources.map(s => `<li>${esc(s)}</li>`).join("")}
+      </ul>
+      <h3>Alternative Explanations &amp; Remaining Uncertainties</h3>
+      <p style="margin:4px 0 0;color:var(--muted);font-size:0.9rem;">${esc(p.uncertainties)}</p>
+    </div>
+
+    <div class="card">
+      <h2>Machine-Readable Evidence &amp; Execution Output</h2>
+      ${p.evidence_files.map((ef, i) => `
+        <details class="ev-details" ${i === 0 ? "open" : ""}>
+          <summary>${esc(ef.name)}</summary>
+          <pre class="ev-pre">${esc(ef.content)}</pre>
+        </details>`).join("") || '<p style="color:var(--muted);">No evidence files found.</p>'}
+    </div>
+
+    ${renderReviewForm(p)}
+  `;
+}
+
+function downloadFile(filename, text, mime) {
+  const blob = new Blob([text], { type: mime });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function exportReviews(mode) {
+  const store = loadStore();
+  if (mode === "json") {
+    downloadFile("jellyfin-12.4-round4-reviews.json", JSON.stringify(store, null, 2), "application/json");
+    return;
+  }
+  const label = mode === "dev1" ? "Developer 1" : "Developer 2";
+  const lines = [`# Jellyfin 12.4.0 Round 4 Independent Review — ${label}\n`];
+  for (const p of PACKAGES) {
+    const v = (store[p.id] && store[p.id][mode]) || {};
+    lines.push(`## ${p.id} — ${p.title}`);
+    lines.push(`- **Reviewer**: ${v.reviewer || ""}`);
+    lines.push(`- **Reproduced?**: ${v.reproduced || ""}`);
+    lines.push(`- **Expected behaviour justified?**: ${v.justified || ""}`);
+    lines.push(`- **Genuine software defect?**: ${v.defect || ""}`);
+    lines.push(`- **User impact and severity?**: ${v.severity || ""}`);
+    lines.push(`- **Worth fixing?**: ${v.worthFixing || ""}`);
+    lines.push(`- **Permanent regression test warranted?**: ${v.regressionTest || ""}`);
+    lines.push(`- **Evaluation time (minutes)**: ${v.evalTime || ""}`);
+    lines.push(`- **Reasoning and comments**:\n\n${v.comments || "(none)"}\n`);
+  }
+  downloadFile(`jellyfin-12.4-round4-${mode}-review.md`, lines.join("\n"), "text/markdown");
+}
+
+renderSidebar();
+renderMain();
+</script>
+</body>
+</html>

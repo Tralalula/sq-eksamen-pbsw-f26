@@ -1,0 +1,321 @@
+#!/usr/bin/env python3
+"""
+FAULT-08 (PROP-21 Part 2) — Single-command reproduction:
+Failed-login lockout double-increments InvalidLoginAttemptCount (2 -> 4 on
+attempt 3) and disables the sole administrator (enabled_admin_count = 0),
+including when LoginAttemptsBeforeLockout is set to 0 (mapped internally to 3).
+
+Includes:
+  - Control: untouched default admin (LoginAttemptsBeforeLockout = null) survives
+    5 wrong passwords (IsDisabled=false, counter=5) and logs in with correct password.
+  - Trigger A (threshold=3): 3 wrong passwords -> IsDisabled=true, counter=4 (expected 3),
+    correct password rejected on attempt 4, counter remains 4, pre-existing token status measured.
+  - Trigger B (threshold=0 -> 3 footgun): setting LoginAttemptsBeforeLockout=0 maps to 3
+    and locks out sole admin on attempt 3 with counter=4.
+  - Optional --media-dir: real Chrome Web UI capture of #/login showing sole admin locked out
+    even when entering the correct password after 3 failed attempts.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(REPO_ROOT / "rounds" / "04" / "lib"))
+
+from jf_common import (  # noqa: E402
+    DisposableJellyfin,
+    JELLYFIN_COMMIT,
+    JELLYFIN_IMAGE,
+    JELLYFIN_VERSION,
+    JellyfinClient,
+    print_banner,
+    print_summary,
+    sanitize_for_evidence,
+)
+
+ADMIN_USER = "sole_admin"
+ADMIN_PASS = "ReproAdmin!23"
+
+
+def create_oracle(jf: DisposableJellyfin) -> JellyfinClient:
+    jf.client.request("POST", "/Auth/Keys", query={"app": "f08-oracle"})
+    _, keys = jf.client.request("GET", "/Auth/Keys")
+    return JellyfinClient(jf.base_url, token=keys["Items"][0]["AccessToken"], device_id="f08-oracle")
+
+
+def capture_lockout_ui(jf: DisposableJellyfin, media_dir: Path) -> dict[str, Any]:
+    from browser_capture import BrowserSession  # noqa: E402
+
+    media_dir.mkdir(parents=True, exist_ok=True)
+    mp4_path = media_dir / "fault08-sole-admin-login-lockout.mp4"
+    ss_initial = media_dir / "01-login-screen-initial.png"
+    ss_after_3 = media_dir / "02-locked-out-after-3-wrong-attempts.png"
+    ss_correct_rejected = media_dir / "03-correct-password-rejected-after-reload.png"
+
+    with BrowserSession(record_video=True) as bs:
+        assert bs.cdp is not None
+        bs.cdp.call("Page.navigate", {"url": f"{jf.base_url}/web/index.html#/login"})
+        bs.wait_settled(timeout_s=20.0, require_selector="#txtManualName, input[type='password']")
+        time.sleep(1.0)
+        bs.start_recording(mp4_path, fps=12)
+        time.sleep(1.0)
+        bs.cdp.screenshot(ss_initial)
+
+        def submit_login(username: str, password: str) -> None:
+            bs.cdp.eval_js(
+                f"""(() => {{
+                  const u = document.querySelector('#txtManualName, input[type="text"]');
+                  const p = document.querySelector('#txtManualPassword, input[type="password"]');
+                  const btn = document.querySelector('button[type="submit"], .btnSubmit');
+                  if (!u || !p || !btn) throw new Error('login inputs missing');
+                  u.value = {json.dumps(username)};
+                  u.dispatchEvent(new Event('input', {{ bubbles: true }}));
+                  p.value = {json.dumps(password)};
+                  p.dispatchEvent(new Event('input', {{ bubbles: true }}));
+                  btn.click();
+                  return true;
+                }})()"""
+            )
+            time.sleep(1.8)
+
+        # 3 wrong passwords in real Chrome UI (<input type="password"> masks characters as dots)
+        for i in (1, 2, 3):
+            submit_login(ADMIN_USER, f"WrongPass-{i}!")
+        bs.cdp.screenshot(ss_after_3)
+
+        # Reload page and attempt login with the CORRECT password -> still locked out!
+        bs.cdp.call("Page.reload", {"ignoreCache": True})
+        bs.wait_settled(timeout_s=20.0, require_selector="#txtManualName, input[type='password']")
+        time.sleep(0.8)
+        submit_login(ADMIN_USER, ADMIN_PASS)
+        time.sleep(1.2)
+        ui_state = bs.cdp.eval_js(
+            """(() => ({
+              hash: window.location.hash || '',
+              stillOnLogin: (window.location.hash || '').toLowerCase().includes('login')
+                || Boolean(document.querySelector('#txtManualName, .manualLoginForm')),
+              toastOrErrorText: Array.from(document.querySelectorAll('.toast, .dialog, .alert, .fieldDescription'))
+                .map(el => (el.innerText || '').trim()).filter(Boolean).slice(0, 4)
+            }))()"""
+        )
+        bs.cdp.screenshot(ss_correct_rejected)
+        time.sleep(1.0)
+        bs.stop_recording()
+
+    return {
+        "video": mp4_path.name,
+        "screenshots": [ss_initial.name, ss_after_3.name, ss_correct_rejected.name],
+        "post_correct_password_ui_state": ui_state,
+    }
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Reproduce FAULT-08 (PROP-21 Part 2)")
+    ap.add_argument("--out-json", type=Path, help="Optional path to write sanitized JSON summary")
+    ap.add_argument("--media-dir", type=Path, help="Optional directory to record Web UI lockout video & screenshots")
+    args = ap.parse_args()
+
+    print_banner("FAULT-08 (PROP-21 Part 2)", "Failed-Login Lockout Double-Increments Counter (2->4) & Disables Sole Admin")
+    t0 = time.monotonic()
+
+    # 1. Control: default install (LoginAttemptsBeforeLockout = null/-1) survives 5 bad logins
+    print("[1/3] Control: Default sole admin (lockout disabled) survives 5 wrong passwords...", flush=True)
+    with DisposableJellyfin("f08-ctrl") as jf_c:
+        jf_c.start()
+        jf_c.client.complete_wizard(ADMIN_USER, ADMIN_PASS, server_name="F08-Control")
+        auth_c = jf_c.client.login(ADMIN_USER, ADMIN_PASS)
+        uid_c = auth_c["User"]["Id"]
+        oracle_c = create_oracle(jf_c)
+        anon_c = JellyfinClient(jf_c.base_url, device_id="f08-ctrl-anon")
+
+        ctrl_steps = []
+        for i in range(1, 6):
+            st, _ = anon_c.request("POST", "/Users/AuthenticateByName", body={"Username": ADMIN_USER, "Pw": f"bad-{i}"})
+            _, u = oracle_c.request("GET", f"/Users/{uid_c}")
+            ctrl_steps.append({
+                "attempt": i,
+                "login_status": st,
+                "is_disabled": u["Policy"]["IsDisabled"],
+                "invalid_login_attempt_count": u["Policy"]["InvalidLoginAttemptCount"],
+            })
+        st_good_c, _ = anon_c.request("POST", "/Users/AuthenticateByName", body={"Username": ADMIN_USER, "Pw": ADMIN_PASS})
+        ctrl_passed = (
+            all(not s["is_disabled"] for s in ctrl_steps)
+            and [s["invalid_login_attempt_count"] for s in ctrl_steps] == [1, 2, 3, 4, 5]
+            and st_good_c == 200
+        )
+        print(
+            f"      Default control: counts={[s['invalid_login_attempt_count'] for s in ctrl_steps]}, "
+            f"disabled={ctrl_steps[-1]['is_disabled']}, correct_pw_status={st_good_c}",
+            flush=True,
+        )
+
+    # 2. Trigger A: LoginAttemptsBeforeLockout = 3 (+ optional UI video)
+    print("[2/3] Trigger A: LoginAttemptsBeforeLockout = 3 -> 3 wrong passwords...", flush=True)
+    with DisposableJellyfin("f08-t3") as jf:
+        jf.start()
+        jf.client.complete_wizard(ADMIN_USER, ADMIN_PASS, server_name="F08-Threshold3")
+        auth = jf.client.login(ADMIN_USER, ADMIN_PASS)
+        admin_id = auth["User"]["Id"]
+        preexisting_token = auth["AccessToken"]
+        oracle = create_oracle(jf)
+
+        _, u0 = oracle.request("GET", f"/Users/{admin_id}")
+        pol = dict(u0["Policy"])
+        pol["LoginAttemptsBeforeLockout"] = 3
+        st_pol, _ = oracle.request("POST", f"/Users/{admin_id}/Policy", body=pol)
+        assert st_pol == 204
+
+        ui_info: dict[str, Any] | None = None
+        steps_t3 = []
+        if args.media_dir is not None:
+            # Capture real UI lockout on #/login, then inspect API state
+            ui_info = capture_lockout_ui(jf, args.media_dir)
+            _, u_after = oracle.request("GET", f"/Users/{admin_id}")
+            steps_t3.append({
+                "note": "Observed via real Chrome UI 3 wrong passwords + 1 correct password",
+                "is_disabled": u_after["Policy"]["IsDisabled"],
+                "invalid_login_attempt_count": u_after["Policy"]["InvalidLoginAttemptCount"],
+            })
+        # Also run a deterministic step-by-step trace on a fresh threshold=3 container for exact 1->2->4 table
+        with DisposableJellyfin("f08-t3-api") as jf_api:
+            jf_api.start()
+            jf_api.client.complete_wizard(ADMIN_USER, ADMIN_PASS, server_name="F08-API")
+            a_api = jf_api.client.login(ADMIN_USER, ADMIN_PASS)
+            aid = a_api["User"]["Id"]
+            pre_tok = a_api["AccessToken"]
+            ora = create_oracle(jf_api)
+            _, u_init = ora.request("GET", f"/Users/{aid}")
+            p3 = dict(u_init["Policy"])
+            p3["LoginAttemptsBeforeLockout"] = 3
+            ora.request("POST", f"/Users/{aid}/Policy", body=p3)
+
+            anon = JellyfinClient(jf_api.base_url, device_id="f08-anon")
+            api_steps = []
+            for i in range(1, 4):
+                st, _ = anon.request("POST", "/Users/AuthenticateByName", body={"Username": ADMIN_USER, "Pw": f"wrong-{i}"})
+                _, u = ora.request("GET", f"/Users/{aid}")
+                api_steps.append({
+                    "attempt": i,
+                    "login_status": st,
+                    "is_disabled": u["Policy"]["IsDisabled"],
+                    "invalid_login_attempt_count": u["Policy"]["InvalidLoginAttemptCount"],
+                })
+            # Attempt 4 with CORRECT password -> refused, counter stays 4
+            st_correct_4, _ = anon.request("POST", "/Users/AuthenticateByName", body={"Username": ADMIN_USER, "Pw": ADMIN_PASS})
+            _, u_after_4 = ora.request("GET", f"/Users/{aid}")
+            st_pre_tok, _ = jf_api.client.request("GET", "/Users/Me", token_override=pre_tok)
+            _, all_users = ora.request("GET", "/Users")
+            enabled_admins = [
+                u["Name"] for u in all_users
+                if u["Policy"]["IsAdministrator"] and not u["Policy"]["IsDisabled"]
+            ]
+
+        print(
+            f"      Step-by-step counts={[s['invalid_login_attempt_count'] for s in api_steps]} "
+            f"(expected [1, 2, 3]!), disabled={[s['is_disabled'] for s in api_steps]}, "
+            f"attempt4_correct_pw={st_correct_4}, count_after_4={u_after_4['Policy']['InvalidLoginAttemptCount']}, "
+            f"preexisting_token_status={st_pre_tok}, enabled_admins={enabled_admins}",
+            flush=True,
+        )
+
+    # 3. Trigger B: LoginAttemptsBeforeLockout = 0 -> silently mapped to 3
+    print("[3/3] Trigger B: LoginAttemptsBeforeLockout = 0 (mapped internally to 3)...", flush=True)
+    with DisposableJellyfin("f08-t0") as jf_0:
+        jf_0.start()
+        jf_0.client.complete_wizard(ADMIN_USER, ADMIN_PASS, server_name="F08-ZeroMap")
+        a0 = jf_0.client.login(ADMIN_USER, ADMIN_PASS)
+        aid0 = a0["User"]["Id"]
+        ora0 = create_oracle(jf_0)
+        _, u0 = ora0.request("GET", f"/Users/{aid0}")
+        p0 = dict(u0["Policy"])
+        p0["LoginAttemptsBeforeLockout"] = 0
+        ora0.request("POST", f"/Users/{aid0}/Policy", body=p0)
+        _, u0_stored = ora0.request("GET", f"/Users/{aid0}")
+        stored_threshold = u0_stored["Policy"]["LoginAttemptsBeforeLockout"]
+
+        anon0 = JellyfinClient(jf_0.base_url, device_id="f08-anon0")
+        for i in range(1, 4):
+            anon0.request("POST", "/Users/AuthenticateByName", body={"Username": ADMIN_USER, "Pw": f"zero-bad-{i}"})
+        _, u0_final = ora0.request("GET", f"/Users/{aid0}")
+        print(
+            f"      Setting 0 -> stored threshold={stored_threshold}, after 3 bad attempts: "
+            f"disabled={u0_final['Policy']['IsDisabled']}, count={u0_final['Policy']['InvalidLoginAttemptCount']}",
+            flush=True,
+        )
+
+    double_inc_ok = [s["invalid_login_attempt_count"] for s in api_steps] == [1, 2, 4]
+    lockout_ok = (
+        api_steps[2]["is_disabled"] is True
+        and len(enabled_admins) == 0
+        and st_correct_4 in (401, 403)
+        and u_after_4["Policy"]["InvalidLoginAttemptCount"] == 4
+    )
+    zero_map_ok = (
+        stored_threshold == 3
+        and u0_final["Policy"]["IsDisabled"] is True
+        and u0_final["Policy"]["InvalidLoginAttemptCount"] == 4
+    )
+    reproduced = bool(ctrl_passed and double_inc_ok and lockout_ok and zero_map_ok)
+
+    summary = {
+        "fault_id": "FAULT-08",
+        "property_id": "PROP-21",
+        "target_version": JELLYFIN_VERSION,
+        "target_commit": JELLYFIN_COMMIT,
+        "target_image": JELLYFIN_IMAGE,
+        "elapsed_s": round(time.monotonic() - t0, 2),
+        "control_default_lockout_disabled": {
+            "passed": ctrl_passed,
+            "steps": ctrl_steps,
+            "correct_password_after_5_failures_status": st_good_c,
+        },
+        "trigger_threshold_3": {
+            "steps": api_steps,
+            "attempt_4_correct_password_status": st_correct_4,
+            "count_after_attempt_4": u_after_4["Policy"]["InvalidLoginAttemptCount"],
+            "preexisting_admin_token_status_after_lockout": st_pre_tok,
+            "enabled_admins_left": enabled_admins,
+        },
+        "trigger_threshold_0_footgun": {
+            "submitted_threshold": 0,
+            "stored_threshold": stored_threshold,
+            "disabled_after_3_attempts": u0_final["Policy"]["IsDisabled"],
+            "count_after_3_attempts": u0_final["Policy"]["InvalidLoginAttemptCount"],
+        },
+        "ui_evidence": ui_info,
+        "reproduced": reproduced,
+    }
+
+    if args.out_json:
+        args.out_json.parent.mkdir(parents=True, exist_ok=True)
+        args.out_json.write_text(
+            json.dumps(sanitize_for_evidence(summary), indent=2) + "\n", encoding="utf-8"
+        )
+
+    print_summary(
+        control_label="Default sole admin (LoginAttemptsBeforeLockout = null) after 5 wrong passwords",
+        control_passed=ctrl_passed,
+        control_detail=f"counts=[1,2,3,4,5], disabled=False, correct_pw={st_good_c}",
+        expected=(
+            "(1) After 3 sequential wrong passwords, InvalidLoginAttemptCount == 3 (not 4); "
+            "(2) Sole administrator policy survival (disputed policy question for developers)."
+        ),
+        actual=(
+            f"threshold=3: counts={[s['invalid_login_attempt_count'] for s in api_steps]} (jumped 2->4!), "
+            f"IsDisabled=True, enabled_admins={enabled_admins}, correct_pw_attempt4={st_correct_4}, "
+            f"preexisting_token={st_pre_tok}; setting threshold=0 silently stored {stored_threshold} and locked out with count=4."
+        ),
+        reproduced=reproduced,
+    )
+    return 0 if reproduced else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,28 @@
+==============================================================================
+FAULT-02 (PROP-15): Non-Atomic Backup Restore Split-Brain Config & Zero-Row DB Wipe
+Target: Jellyfin 12.4.0 (jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771)
+==============================================================================
+
+[1/6] Creating valid backup archive A_good.zip from S_backup (BackupBox / backup_admin)...
+      Created A_good.zip (17418 B, 44 entries)
+[2/6] Building clean S_live template (LiveBox / live_admin)...
+      S_live baseline: {'system_xml_server_name': 'LiveBox', 'system_xml_wizard_completed': 'true', 'system_xml_valid': True, 'users': ['live_admin'], 'user_count': 1, 'baseitems_count': 7, 'sqlite_integrity': 'ok'}
+[3/6] Control A: Valid archive restore (A_good.zip)...
+      ctrl_good: booted=True, server='BackupBox', users=['backup_admin'], login_ok=True
+[4/6] Control B (CTRL-F02-a): Missing manifest.json (pre-write validation)...
+      ctrl_no_manifest: server='LiveBox', users=['live_admin'], baseitems=7
+[5/6] Violation 1: Missing Database/HistoryRow.json (split-brain) & Violation 2: Truncated/Omitted BaseItems.json (0-row wipe)...
+      viol_no_history: server='BackupBox' (was LiveBox!), users=['live_admin']
+      viol_trunc_baseitems: server='BackupBox', users=[], baseitems=0, normal_boot=True, wizard_completed=True
+      viol_omit_baseitems: users=[], baseitems=0
+[6/6] Control C (CTRL-F02-c): Recovering wiped state with valid A_good.zip...
+      ctrl_recover_after_wipe: booted=True, users=['backup_admin'], baseitems=7, login_ok=True
+
+------------------------------------------------------------------------------
+CONTROL   : PASS — Valid restore + missing-manifest pre-write guard + post-wipe valid recovery
+            valid=True, missing_manifest_untouched=True, post_wipe_recovery=True
+EXPECTED  : Failed --restore-archive leaves S_live intact (ServerName='LiveBox', users=['live_admin'], BaseItems=7).
+ACTUAL    : missing HistoryRow.json -> split-brain (system.xml='BackupBox' + users=['live_admin']); truncated BaseItems.json -> wiped to 0 users / 0 BaseItems with StartupWizardCompleted=true; omitted BaseItems.json -> wiped to 0 users / 0 BaseItems.
+VERDICT   : DEFECT REPRODUCED
+------------------------------------------------------------------------------
+

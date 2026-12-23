@@ -1,0 +1,519 @@
+#!/usr/bin/env python3
+"""
+FAULT-01 (PROP-30) — Single-command reproduction:
+Configuration truncation, live memory/disk divergence, and settings reset
+under ENOSPC (local disposable Docker), plus optional direct dm-flakey EIO
+arm (--with-kvm-eio when $SCALEWAY_IP is set).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(REPO_ROOT / "rounds" / "04" / "lib"))
+
+from jf_common import (  # noqa: E402
+    DisposableJellyfin,
+    JELLYFIN_COMMIT,
+    JELLYFIN_IMAGE,
+    JELLYFIN_VERSION,
+    parse_xml_file,
+    print_banner,
+    print_summary,
+    sanitize_for_evidence,
+)
+
+ADMIN_USER = "repro_admin"
+ADMIN_PASS = "ReproAdmin!23"
+
+
+def make_large_config_payload(base_cfg: dict[str, Any], server_name: str) -> dict[str, Any]:
+    cfg = dict(base_cfg)
+    cfg["ServerName"] = server_name
+    cfg["UICulture"] = "en-GB"
+    cfg["LibraryScanFanoutConcurrency"] = 7
+    cfg["PluginRepositories"] = [
+        {
+            "Name": f"ReproRepo-{i:02d}",
+            "Url": f"https://example.invalid/jellyfin/plugins/repo-{i:02d}/manifest.json",
+            "Enabled": True,
+        }
+        for i in range(40)
+    ]
+    return cfg
+
+
+def read_container_xml(jf: DisposableJellyfin) -> tuple[dict[str, Any], str]:
+    p = jf.docker_exec("cat", "/config/config/system.xml", check=False)
+    if p.returncode != 0:
+        return {"exists": False, "size": 0, "valid_xml": False, "error": p.stderr.strip()}, ""
+    tmp = jf.work_dir / "system_xml_snapshot.xml"
+    tmp.write_text(p.stdout, encoding="utf-8")
+    return parse_xml_file(tmp), p.stdout
+
+
+def run_control_arm() -> dict[str, Any]:
+    print("[1/2] Running passing control (unconstrained /config/config with identical large payload)...", flush=True)
+    with DisposableJellyfin("f01-ctrl") as jf:
+        jf.start()
+        jf.client.complete_wizard(ADMIN_USER, ADMIN_PASS, server_name="Control-Baseline")
+        jf.client.login(ADMIN_USER, ADMIN_PASS)
+        st0, base_cfg = jf.client.request("GET", "/System/Configuration")
+        assert st0 == 200 and isinstance(base_cfg, dict)
+
+        payload = make_large_config_payload(base_cfg, "Control-LargePayload-Saved")
+        st_post, _ = jf.client.request("POST", "/System/Configuration", body=payload)
+        st_live, live_cfg = jf.client.request("GET", "/System/Configuration")
+        xml_before, _ = read_container_xml(jf)
+
+        jf.restart()
+        jf.client.login(ADMIN_USER, ADMIN_PASS)
+        st_after, after_cfg = jf.client.request("GET", "/System/Configuration")
+        xml_after, _ = read_container_xml(jf)
+
+        passed = (
+            st_post == 204
+            and st_live == 200
+            and live_cfg.get("ServerName") == "Control-LargePayload-Saved"
+            and xml_before.get("valid_xml") is True
+            and st_after == 200
+            and after_cfg.get("ServerName") == "Control-LargePayload-Saved"
+            and xml_after.get("valid_xml") is True
+        )
+        print(
+            f"      Control POST={st_post}, live ServerName={live_cfg.get('ServerName')!r}, "
+            f"post-restart ServerName={after_cfg.get('ServerName')!r}, "
+            f"xml_valid={xml_after.get('valid_xml')} ({xml_after.get('size')} B)",
+            flush=True,
+        )
+        return {
+            "passed": passed,
+            "post_status": st_post,
+            "live_server_name": live_cfg.get("ServerName"),
+            "post_restart_server_name": after_cfg.get("ServerName"),
+            "xml_before_restart": xml_before,
+            "xml_after_restart": xml_after,
+        }
+
+
+def run_enospc_arm(save_truncated_path: Path | None = None) -> dict[str, Any]:
+    print("[2/2] Running ENOSPC trigger arm (1 MiB tmpfs on /config/config, 4 KiB left free)...", flush=True)
+    # 1 MiB tmpfs on /config/config so no host sudo/mount is required
+    with DisposableJellyfin(
+        "f01-enospc",
+        extra_docker_args=["--mount", "type=tmpfs,dst=/config/config,tmpfs-size=1048576,tmpfs-mode=1777"],
+    ) as jf:
+        (jf.config_dir / "config").mkdir(parents=True, exist_ok=True)
+        jf.start()
+        jf.client.complete_wizard(ADMIN_USER, ADMIN_PASS, server_name="Sentinel-Baseline")
+        jf.client.login(ADMIN_USER, ADMIN_PASS)
+
+        # Commit baseline explicitly and verify persistence
+        st0, base_cfg = jf.client.request("GET", "/System/Configuration")
+        assert st0 == 200 and isinstance(base_cfg, dict)
+        base_cfg["ServerName"] = "Sentinel-Baseline"
+        base_cfg["UICulture"] = "en-US"
+        st_base, _ = jf.client.request("POST", "/System/Configuration", body=base_cfg)
+        assert st_base == 204
+        xml_baseline, _ = read_container_xml(jf)
+        print(
+            f"      Baseline committed: ServerName={xml_baseline.get('server_name')!r}, "
+            f"size={xml_baseline.get('size')} B, valid_xml={xml_baseline.get('valid_xml')}",
+            flush=True,
+        )
+
+        # Fill tmpfs leaving exactly ~4096 bytes free
+        fill_res = jf.docker_exec(
+            "sh",
+            "-ec",
+            (
+                "avail_kb=$(df -Pk /config/config | awk 'NR==2 {print $4}'); "
+                "fill_kb=$((avail_kb - 4)); "
+                "if [ \"$fill_kb\" -lt 1 ]; then fill_kb=1; fi; "
+                "dd if=/dev/zero of=/config/config/.enospc_filler bs=1024 count=$fill_kb 2>/dev/null || true; "
+                "df -Pk /config/config | awk 'NR==2 {print $2, $3, $4}'"
+            ),
+        )
+        df_after_fill = fill_res.stdout.strip()
+        print(f"      Tmpfs after fill (1K-blocks total used avail): {df_after_fill}", flush=True)
+
+        # Submit large (~14 KiB) configuration update under ENOSPC
+        payload = make_large_config_payload(base_cfg, "AgonyBox-ENOSPC-UNCOMMITTED")
+        st_post, post_body = jf.client.request("POST", "/System/Configuration", body=payload)
+        st_live, live_cfg = jf.client.request("GET", "/System/Configuration")
+        xml_truncated, raw_truncated = read_container_xml(jf)
+
+        if save_truncated_path is not None and raw_truncated:
+            save_truncated_path.parent.mkdir(parents=True, exist_ok=True)
+            save_truncated_path.write_text(raw_truncated, encoding="utf-8")
+
+        print(
+            f"      Under ENOSPC: POST={st_post}, live GET ServerName={live_cfg.get('ServerName')!r}, "
+            f"disk valid_xml={xml_truncated.get('valid_xml')} size={xml_truncated.get('size')} B "
+            f"tail={xml_truncated.get('tail', '')[-40:]!r}",
+            flush=True,
+        )
+
+        # Preserve exact truncated /config/config/* onto host dir (emulating freeing space on the same disk)
+        # because Docker unmounts container tmpfs across `docker restart`.
+        host_cfg_dir = jf.config_dir / "config"
+        host_cfg_dir.mkdir(parents=True, exist_ok=True)
+        jf.docker_exec("rm", "-f", "/config/config/.enospc_filler")
+        subprocess.run(
+            ["docker", "cp", f"{jf.container_name}:/config/config/.", str(host_cfg_dir)],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+        )
+        jf.stop()
+        jf.remove_container()
+
+        # Boot fresh container on the exact same /config (same jellyfin.db + exact truncated system.xml)
+        with DisposableJellyfin(
+            "f01-enospc-reboot",
+            work_dir=jf.work_dir,
+            keep_workdir=True,
+        ) as jf_reboot:
+            pub_after = jf_reboot.start()
+            assert pub_after is not None
+            jf_reboot.client.login(ADMIN_USER, ADMIN_PASS)
+            st_after, after_cfg = jf_reboot.client.request("GET", "/System/Configuration")
+            xml_after = parse_xml_file(host_cfg_dir / "system.xml")
+        print(
+            f"      After space freed + restart: GET ServerName={after_cfg.get('ServerName')!r}, "
+            f"Public ServerName={pub_after.get('ServerName')!r}, "
+            f"IsStartupWizardCompleted={after_cfg.get('IsStartupWizardCompleted')}, "
+            f"xml_valid={xml_after.get('valid_xml')} ({xml_after.get('size')} B)",
+            flush=True,
+        )
+
+        reproduced = (
+            st_post == 500
+            and st_live == 200
+            and live_cfg.get("ServerName") == "AgonyBox-ENOSPC-UNCOMMITTED"
+            and xml_truncated.get("valid_xml") is False
+            and st_after == 200
+            and after_cfg.get("ServerName") == ""
+        )
+        return {
+            "reproduced": reproduced,
+            "df_after_fill_kb": df_after_fill,
+            "baseline_xml": xml_baseline,
+            "enospc_post_status": st_post,
+            "enospc_post_body": str(post_body)[:200],
+            "live_get_status": st_live,
+            "live_server_name_after_500": live_cfg.get("ServerName"),
+            "live_fanout_after_500": live_cfg.get("LibraryScanFanoutConcurrency"),
+            "disk_xml_after_500": xml_truncated,
+            "post_restart_public_server_name": pub_after.get("ServerName"),
+            "post_restart_config_server_name": after_cfg.get("ServerName"),
+            "post_restart_wizard_completed": after_cfg.get("IsStartupWizardCompleted"),
+            "post_restart_xml": xml_after,
+        }
+
+
+def run_kvm_direct_eio() -> dict[str, Any]:
+    """Run isolated dm-flakey error_writes arm (no prior POST /Users/New EROFS confound) in offline NixOS KVM guest."""
+    import shlex
+    host = os.environ.get("SCALEWAY_IP")
+    if not host:
+        raise RuntimeError("Set SCALEWAY_IP in your environment to run --with-kvm-eio")
+    print("[KVM] Dispatching isolated dm-flakey error_writes arm to offline NixOS KVM guest on $SCALEWAY_IP...", flush=True)
+
+    guest_trial_py = r'''"""Offline NixOS KVM trial: isolated dm-flakey error_writes on POST /System/Configuration."""
+import json, os, platform, subprocess, time, xml.etree.ElementTree as ET
+from pathlib import Path
+from urllib import error, request
+
+result = {
+    "boot": Path("/proc/sys/kernel/random/boot_id").read_text().strip(),
+    "kernel": platform.release(),
+    "links": sorted(os.listdir("/sys/class/net")),
+    "status": "infrastructure",
+}
+
+def run(*cmd, check=True, timeout=180):
+    p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
+    if check and p.returncode != 0:
+        raise RuntimeError(f"{cmd} rc={p.returncode}: {p.stderr.decode(errors='replace')[-300:]}")
+    return p
+
+def api(base, method, path, token=None, body=None, timeout=30):
+    hdrs = {"Accept": "application/json"}
+    hdrs["Authorization"] = f'MediaBrowser Token="{token}"' if token else 'MediaBrowser Client="R4KVM", Device="KVM", DeviceId="r4-f01", Version="12.4.0"'
+    data = None
+    if body is not None:
+        hdrs["Content-Type"] = "application/json"
+        data = json.dumps(body).encode("utf-8")
+    elif method == "POST":
+        data = b""
+    req = request.Request(base + path, data=data, method=method, headers=hdrs)
+    try:
+        with request.urlopen(req, timeout=timeout) as r:
+            raw = r.read()
+            return r.status, (json.loads(raw) if raw else None)
+    except error.HTTPError as e:
+        return e.code, e.read().decode("utf-8", "replace")[:200]
+    except Exception as e:
+        return None, str(e)
+
+def wait_ready(base, timeout=120):
+    t0 = time.monotonic()
+    streak = 0
+    while time.monotonic() - t0 < timeout:
+        st, j = api(base, "GET", "/System/Info/Public", timeout=5)
+        if st == 200 and isinstance(j, dict) and j.get("Version"):
+            streak += 1
+            if streak >= 3:
+                return j
+            time.sleep(1)
+            continue
+        streak = 0
+        time.sleep(1)
+    raise TimeoutError("not ready")
+
+def inspect_xml(path):
+    p = Path(path)
+    if not p.exists():
+        return {"exists": False}
+    raw = p.read_bytes()
+    try:
+        root = ET.fromstring(raw)
+        return {
+            "exists": True, "size": len(raw), "valid_xml": True,
+            "ServerName": root.findtext("ServerName"),
+            "LibraryScanFanoutConcurrency": root.findtext("LibraryScanFanoutConcurrency"),
+            "IsStartupWizardCompleted": root.findtext("IsStartupWizardCompleted"),
+        }
+    except Exception as e:
+        return {"exists": True, "size": len(raw), "valid_xml": False, "error": str(e)}
+
+def dm_swap(name, table):
+    run("dmsetup", "suspend", "--nolockfs", name)
+    p = subprocess.run(["dmsetup", "load", name], input=table.encode(), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if p.returncode != 0:
+        run("dmsetup", "resume", name, check=False)
+        raise RuntimeError(p.stderr.decode(errors="replace"))
+    run("dmsetup", "resume", name)
+
+try:
+    if set(result["links"]) - {"lo", "docker0"}:
+        raise RuntimeError("unexpected network")
+    run("docker", "load", "-i", "/inputs/jelly.tar")
+    image_id = run("docker", "image", "inspect", "-f", "{{.Id}}", "sq:fixture").stdout.decode().strip()
+    result["loaded_id"] = image_id
+
+    work = Path("/tmp/f01_eio")
+    work.mkdir(parents=True, exist_ok=True)
+    img = work / "disk.img"
+    with img.open("wb") as f:
+        f.truncate(2600 * 1024 * 1024)
+    loop = run("losetup", "--show", "--find", str(img)).stdout.decode().strip()
+    sectors = int(run("blockdev", "--getsz", loop).stdout.decode().strip())
+    dm_name = "jf_r4_f01"
+    dm_dev = f"/dev/mapper/{dm_name}"
+    mnt, cache, media = work / "mnt", work / "cache", work / "media"
+    for d in (mnt, cache, media):
+        d.mkdir()
+    run("dmsetup", "create", dm_name, "--table", f"0 {sectors} linear {loop} 0")
+    run("mkfs.ext4", "-q", "-F", "-m", "0", dm_dev)
+    run("mount", dm_dev, str(mnt))
+    os.chmod(mnt, 0o777)
+
+    cname = "jf-r4-f01-eio"
+    base = "http://127.0.0.1:18097"
+    def start_c():
+        run("docker", "rm", "-f", cname, check=False)
+        run("docker", "run", "-d", "--name", cname, "-p", "127.0.0.1:18097:8096",
+            "-v", f"{mnt}:/config", "-v", f"{cache}:/cache", "-v", f"{media}:/media", image_id)
+
+    start_c()
+    wait_ready(base)
+    api(base, "GET", "/Startup/User")
+    api(base, "POST", "/Startup/Configuration", body={"ServerName": "DirectEIO-Init", "UICulture": "en-US", "MetadataCountryCode": "US", "PreferredMetadataLanguage": "en"})
+    api(base, "POST", "/Startup/RemoteAccess", body={"EnableRemoteAccess": False})
+    api(base, "POST", "/Startup/User", body={"Name": "admin", "Password": "AdminPass123!"})
+    api(base, "POST", "/Startup/Complete")
+    st_l, lg = api(base, "POST", "/Users/AuthenticateByName", body={"Username": "admin", "Pw": "AdminPass123!"})
+    assert st_l == 200
+    tok = lg["AccessToken"]
+
+    _, cfg = api(base, "GET", "/System/Configuration", token=tok)
+    cfg["ServerName"] = "Sentinel-DirectEIO-Baseline"
+    cfg["UICulture"] = "en-GB"
+    cfg["LibraryScanFanoutConcurrency"] = 3
+    st_b, _ = api(base, "POST", "/System/Configuration", token=tok, body=cfg)
+    run("sync")
+    mnt_before = [ln for ln in Path("/proc/mounts").read_text().splitlines() if str(mnt) in ln]
+    result["baseline"] = {
+        "post_status": st_b, "mount_opts": mnt_before,
+        "xml": inspect_xml(mnt / "config" / "system.xml"),
+    }
+
+    # Arm dm-flakey error_writes WITHOUT any prior POST /Users/New (zero EROFS confound)
+    dm_swap(dm_name, f"0 {sectors} flakey {loop} 0 0 60 1 error_writes")
+    cfg["ServerName"] = "Sentinel-DirectEIO-AttemptedUpdate"
+    cfg["LibraryScanFanoutConcurrency"] = 7
+    st_eio, _ = api(base, "POST", "/System/Configuration", token=tok, body=cfg)
+    run("sync", check=False)
+    mnt_after = [ln for ln in Path("/proc/mounts").read_text().splitlines() if str(mnt) in ln]
+    _, live_after = api(base, "GET", "/System/Configuration", token=tok)
+    result["during_error_writes"] = {
+        "post_status": st_eio,
+        "mount_opts": mnt_after,
+        "live_ServerName": live_after.get("ServerName") if isinstance(live_after, dict) else None,
+        "live_Fanout": live_after.get("LibraryScanFanoutConcurrency") if isinstance(live_after, dict) else None,
+    }
+
+    # Stop, restore linear table, remount, reboot Jellyfin and inspect persistence
+    run("docker", "stop", "-t", "10", cname, check=False)
+    run("docker", "rm", "-f", cname, check=False)
+    run("umount", str(mnt), check=False)
+    dm_swap(dm_name, f"0 {sectors} linear {loop} 0")
+    run("e2fsck", "-p", "-f", dm_dev, check=False)
+    run("mount", dm_dev, str(mnt))
+    result["post_remount_xml_before_boot"] = inspect_xml(mnt / "config" / "system.xml")
+
+    start_c()
+    wait_ready(base)
+    _, lg2 = api(base, "POST", "/Users/AuthenticateByName", body={"Username": "admin", "Pw": "AdminPass123!"})
+    _, cfg_after = api(base, "GET", "/System/Configuration", token=lg2["AccessToken"])
+    result["after_reboot"] = {
+        "ServerName": cfg_after.get("ServerName"),
+        "LibraryScanFanoutConcurrency": cfg_after.get("LibraryScanFanoutConcurrency"),
+        "xml": inspect_xml(mnt / "config" / "system.xml"),
+    }
+    result["reproduced_silent_204_loss"] = bool(
+        st_eio == 204
+        and result["during_error_writes"]["live_ServerName"] == "Sentinel-DirectEIO-AttemptedUpdate"
+        and result["after_reboot"]["ServerName"] == "Sentinel-DirectEIO-Baseline"
+        and result["after_reboot"]["xml"].get("valid_xml") is True
+    )
+    result["status"] = "ok"
+except Exception as e:
+    result["error"] = f"{type(e).__name__}: {e}"
+finally:
+    print(json.dumps(result), flush=True)
+'''
+
+    remote_script = f"""
+set -euo pipefail
+umask 077
+unset XDG_RUNTIME_DIR
+exec 9>"$HOME/.sq-lock"
+flock -w 300 9
+
+SCRATCH=$(mktemp -d "$HOME/.sq-r4-f01.XXXXXXXX")
+trap 'rm -rf "$SCRATCH"' EXIT
+mkdir -p "$SCRATCH/input"
+ln "$HOME/cache/jelly.tar" "$SCRATCH/input/jelly.tar"
+cat > "$SCRATCH/input/trial.py" <<'PYEOF'
+{guest_trial_py}
+PYEOF
+echo '["r4-f01-eio", 401, "sha256:995797bf87597b4247190e0034827f7887b34e75a4f603374591eab4f44172cb"]' > "$SCRATCH/input/request"
+cd "$SCRATCH"
+GUEST=""
+for cand in /nix/store/mgsyj3f29anfxc6d447py3y0svm8z6wi-sq-guest "$HOME/sq-guest"; do
+  if [ -x "$cand" ]; then GUEST="$cand"; break; fi
+done
+timeout 360 "$GUEST" > console.log 2>&1 || true
+if [ -f "$SCRATCH/result" ]; then
+  cat "$SCRATCH/result"
+else
+  echo '{{"status":"infrastructure","error":"no result file"}}'
+fi
+"""
+    cmd = [
+        "ssh", "-oBatchMode=yes", "-oForwardAgent=no", "-oStrictHostKeyChecking=yes",
+        f"root@{host}", f"runuser -u sqlab -- bash -ec {shlex.quote(remote_script)}",
+    ]
+    p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=420)
+    raw = p.stdout.replace(host, "<SCALEWAY_HOST>").strip()
+    try:
+        return json.loads(raw.splitlines()[-1])
+    except Exception:
+        return {"status": "infrastructure", "raw": raw[-1000:], "stderr": p.stderr[-400:]}
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Reproduce FAULT-01 (PROP-30)")
+    ap.add_argument("--out-json", type=Path, help="Optional path to write sanitized JSON summary")
+    ap.add_argument("--save-truncated-xml", type=Path, help="Optional path to save truncated XML snippet")
+    ap.add_argument("--with-kvm-eio", action="store_true", help="Also run isolated dm-flakey error_writes arm via $SCALEWAY_IP")
+    ap.add_argument("--kvm-eio-only", action="store_true", help="Run ONLY the isolated dm-flakey error_writes KVM arm via $SCALEWAY_IP")
+    args = ap.parse_args()
+
+    print_banner("FAULT-01 (PROP-30)", "Config ENOSPC Truncation, Live Memory/Disk Divergence & Settings Reset")
+    t0 = time.monotonic()
+
+    if args.kvm_eio_only:
+        kvm_res = run_kvm_direct_eio()
+        print(json.dumps(kvm_res, indent=2), flush=True)
+        if args.out_json:
+            args.out_json.parent.mkdir(parents=True, exist_ok=True)
+            args.out_json.write_text(json.dumps(sanitize_for_evidence(kvm_res), indent=2) + "\n", encoding="utf-8")
+        return 0 if kvm_res.get("reproduced_silent_204_loss") else 1
+
+    ctrl = run_control_arm()
+    enospc = run_enospc_arm(save_truncated_path=args.save_truncated_xml)
+    kvm_eio = run_kvm_direct_eio() if args.with_kvm_eio else None
+
+    summary = {
+        "fault_id": "FAULT-01",
+        "property_id": "PROP-30",
+        "target_version": JELLYFIN_VERSION,
+        "target_commit": JELLYFIN_COMMIT,
+        "target_image": JELLYFIN_IMAGE,
+        "elapsed_s": round(time.monotonic() - t0, 2),
+        "control": ctrl,
+        "enospc_arm": enospc,
+        "kvm_direct_eio_arm": kvm_eio,
+        "kvm_direct_eio_note": (
+            "Vector B (isolated dm-flakey error_writes without prior POST /Users/New EROFS confound) "
+            "requires a disposable NixOS KVM guest ($SCALEWAY_IP) and demonstrates buffered HTTP 204 "
+            "silent write loss across reboot (see evidence/kvm-direct-eio.json)."
+        ),
+        "reproduced": bool(ctrl["passed"] and enospc["reproduced"]),
+    }
+
+    if args.out_json:
+        args.out_json.parent.mkdir(parents=True, exist_ok=True)
+        args.out_json.write_text(
+            json.dumps(sanitize_for_evidence(summary), indent=2) + "\n", encoding="utf-8"
+        )
+
+    print_summary(
+        control_label="Unconstrained /config/config with identical 40-repo payload",
+        control_passed=ctrl["passed"],
+        control_detail=(
+            f"POST={ctrl['post_status']}, persisted ServerName={ctrl['post_restart_server_name']!r} "
+            f"({ctrl['xml_after_restart'].get('size')} B valid XML)"
+        ),
+        expected=(
+            "POST returns 5xx; live GET continues returning 'Sentinel-Baseline'; "
+            "system.xml stays valid XML; settings survive restart."
+        ),
+        actual=(
+            f"POST={enospc['enospc_post_status']}; live GET returned uncommitted "
+            f"{enospc['live_server_name_after_500']!r}; system.xml corrupted on disk "
+            f"(valid_xml={enospc['disk_xml_after_500'].get('valid_xml')}, "
+            f"size={enospc['disk_xml_after_500'].get('size')} B, "
+            f"error={enospc['disk_xml_after_500'].get('error')}); "
+            f"post-restart ServerName reset to {enospc['post_restart_config_server_name']!r} "
+            f"(IsStartupWizardCompleted={enospc['post_restart_wizard_completed']})."
+        ),
+        reproduced=summary["reproduced"],
+    )
+    return 0 if summary["reproduced"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

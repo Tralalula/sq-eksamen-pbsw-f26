@@ -1,0 +1,21 @@
+
+==============================================================================
+FAULT-07 + FAULT-R3-04 (PROP-03): Rejected Sole-Admin Delete Revokes Token, Ejects Web UI & Deletes Private Playlists
+Target: Jellyfin 12.4.0 (jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771)
+==============================================================================
+
+[1/3] Stratum 1 (isolated userCount == 1 -> InvalidOperationException HTTP 500)...
+      userCount==1: DELETE=500, old_token /Users/Me=401, relogin_ok=True, playlist pre_db=True -> post_db=False, post_api=404
+[2/3] Control (adminCount == 2: delete expendable admin2 -> HTTP 204, admin1 intact)...
+      adminCount==2 control: DELETE=204, admin1 /Users/Me=200, admin2 GET=404
+[3/3] Stratum 2 (adminCount == 1, userCount == 2 -> ArgumentException HTTP 400 + Web UI)...
+      adminCount==1,userCount==2: DELETE=400, old_token=401, remaining_users=['admin', 'viewer'], playlist pre_db=True -> post_db=False, post_api=404
+
+------------------------------------------------------------------------------
+CONTROL   : PASS — adminCount == 2 deleting expendable admin2
+            DELETE=204, admin1 /Users/Me=200
+EXPECTED  : Rejected DELETE /Users/{soleAdminId} leaves admin token live (200) and private playlists intact.
+ACTUAL    : userCount==1: DELETE=500, token=401, playlist_in_db=False (api=404); userCount==2: DELETE=400, token=401, playlist_in_db=False (api=404); Web UI ejected to #/login=True
+VERDICT   : DEFECT REPRODUCED
+------------------------------------------------------------------------------
+

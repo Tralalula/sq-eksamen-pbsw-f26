@@ -1,0 +1,55 @@
+{
+  "fault_id": "FAULT-07",
+  "merged_reports": [
+    "FAULT-07",
+    "FAULT-R3-04"
+  ],
+  "property_id": "PROP-03",
+  "target_version": "12.4.0",
+  "target_commit": "83d0d0e7f76e23e2e085c8ff67d28b772d35967d",
+  "target_image": "jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771",
+  "elapsed_s": 116.72,
+  "control_two_admins": {
+    "delete_status": 204,
+    "admin1_me_status": 200,
+    "deleted_user_get_status": 404,
+    "passed": true
+  },
+  "stratum_1_user_count_1_http_500": {
+    "delete_status": 500,
+    "old_token_me_status": 401,
+    "relogin_ok": true,
+    "playlist_in_db_before": true,
+    "playlist_in_db_after": false,
+    "playlist_api_after_relogin": 404,
+    "confirmed": true
+  },
+  "stratum_2_admin_1_users_2_http_400": {
+    "delete_status": 400,
+    "old_token_me_status": 401,
+    "remaining_users": [
+      "admin",
+      "viewer"
+    ],
+    "playlist_in_db_before": true,
+    "playlist_in_db_after": false,
+    "playlist_api_after_relogin": 404,
+    "ui_evidence": {
+      "video": "fault07-sole-admin-delete-ejection.mp4",
+      "screenshots": [
+        "01-dashboard-users-initial.png",
+        "02-sole-admin-delete-menu-open.png",
+        "03-confirm-delete-dialog.png",
+        "04-forced-login-ejection.png"
+      ],
+      "delete_affordance_active_on_sole_admin": true,
+      "browser_delete_http_status": 400,
+      "post_reload_state": {
+        "hash": "#/login?serverid=8bc617b9f31b49f7983d5cc783313401&url=%2Fdashboard%2Fusers",
+        "onLogin": true
+      }
+    },
+    "confirmed": true
+  },
+  "reproduced": true
+}

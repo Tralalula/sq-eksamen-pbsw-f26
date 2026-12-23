@@ -1,0 +1,26 @@
+
+==============================================================================
+FAULT-05 (PROP-31): HLS ENOSPC HTTP 200 Zero-Byte / Truncated Segment & Passive Non-Recovery
+Target: Jellyfin 12.4.0 (jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771)
+==============================================================================
+
+[1/5] Control A: Clean HLS transcode with free space...
+      Clean 0.ts: HTTP 200, 139496 B, ffprobe valid=True streams=['video:h264', 'audio:aac']
+[2/5] Trigger Arm 1: Fill /cache/transcodes to 0 B free -> request 0.ts...
+      Under ENOSPC: HTTP 200, 0 B, files=[{'name': 'e5af42a5fb107810f98b90cb92af6dfa.m3u8', 'bytes': 0}, {'name': 'e5af42a5fb107810f98b90cb92af6dfa0.ts', 'bytes': 0}, {'name': 'e5af42a5fb107810f98b90cb92af6dfa1.ts', 'bytes': 0}]
+      Immediate retry after freeing space (same PlaySessionId): HTTP 200, 0 B
+[3/5] Trigger Arm 2 (CTRL-F05): Waiting 70s passively to test 60s auto-clean kill timer...
+      After 70s passive wait: HTTP 200, 0 B (auto_recovered=False)
+[4/5] Control B (CTRL-F05): Explicit DELETE /Videos/ActiveEncodings -> retry same PlaySessionId...
+      DELETE ActiveEncodings=204 -> same PlaySessionId retry: HTTP 200, 139496 B, ffprobe valid=True streams=['video:h264', 'audio:aac']
+[5/5] Trigger Arm 3 (CTRL-F05): Leave 36 KiB free on tmpfs -> partial non-zero truncation...
+      36 KiB free 0.ts: HTTP 200, 36864 B (vs clean 139496 B), ffprobe valid=True duration=2.796444
+
+------------------------------------------------------------------------------
+CONTROL   : PASS — Clean transcode + explicit DELETE /Videos/ActiveEncodings recovery
+            clean=139496 B (ffprobe valid=True), post-DELETE same-session=139496 B (ffprobe valid=True)
+EXPECTED  : HLS segment request under ENOSPC fails with non-2xx error, cleans failed 0-byte/truncated file, and recovers automatically once space is restored.
+ACTUAL    : 0 B free -> HTTP 200 / 0 B; post-recovery immediate retry -> HTTP 200 / 0 B; after 70s passive wait -> HTTP 200 / 0 B; 36 KiB free -> HTTP 200 serving truncated 36864 B (vs 139496 B clean).
+VERDICT   : DEFECT REPRODUCED
+------------------------------------------------------------------------------
+

@@ -1,0 +1,27 @@
+
+==============================================================================
+FAULT-03 (PROP-17): Concurrent User Creation Duplicate InternalId & Batch-LRU Cache Poisoning
+Target: Jellyfin 12.4.0 (jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771)
+==============================================================================
+
+[1/4] Control: Sequential user creation (4 users) produces distinct InternalIds & isolated UserData...
+      Sequential control: duplicate_groups=0, seq_u_1 batch read={'status': 200, 'Played': False, 'IsFavorite': False, 'PlaybackPositionTicks': 0, 'PlayedPercentage': None}
+[2/4] Trigger: Launching 12 concurrent POST /Users/New under cgroup --cpus=0.12...
+      Concurrent POST statuses=[200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200]; SQLite collisions=[{'InternalId': 2, 'cnt': 9, 'names': 'race_u_5,race_u_11,race_u_7,race_u_9,race_u_8,race_u_4,race_u_0,race_u_1,race_u_3'}, {'InternalId': 3, 'cnt': 3, 'names': 'race_u_6,race_u_10,race_u_2'}]
+      Selected colliding pair: race_u_5 & race_u_11 (shared InternalId=2)
+[3/4] Capturing live Chrome UI footage (User B clean -> User A writes -> User B sees leak)...
+      Warm batch B={'status': 200, 'Played': True, 'IsFavorite': True, 'PlaybackPositionTicks': 123456789, 'PlayedPercentage': 41.152263}
+      Warm single B={'status': 200, 'Played': False, 'IsFavorite': False, 'PlaybackPositionTicks': 0}
+      SQLite UserData rows=[{'Username': 'race_u_5', 'Played': 1, 'IsFavorite': 1, 'PlaybackPositionTicks': 123456789}]
+[4/4] CTRL-F03: Cold restart #1 (B-first batch read) & Cold restart #2 (A-first then B)...
+      Cold restart #1 (B-first): {'status': 200, 'Played': False, 'IsFavorite': False, 'PlaybackPositionTicks': 0, 'PlayedPercentage': None}
+      Cold restart #2 (A-first -> B): {'status': 200, 'Played': True, 'IsFavorite': True, 'PlaybackPositionTicks': 123456789, 'PlayedPercentage': 41.152263}
+
+------------------------------------------------------------------------------
+CONTROL   : PASS — Sequential user creation (4 users)
+            0 duplicate InternalIds; clean UserData isolation
+EXPECTED  : Concurrent POST /Users/New assigns unique InternalIds; User B never sees User A's watch state.
+ACTUAL    : SQLite committed duplicate InternalId=2 (race_u_5,race_u_11,race_u_7,race_u_9,race_u_8,race_u_4,race_u_0,race_u_1,race_u_3); User B warm batch read leaked A's state ({'status': 200, 'Played': True, 'IsFavorite': True, 'PlaybackPositionTicks': 123456789, 'PlayedPercentage': 41.152263}); single-item B & SQLite stayed GUID-clean; cold restart B-first clean=True, A-first re-contaminated=True.
+VERDICT   : DEFECT REPRODUCED
+------------------------------------------------------------------------------
+

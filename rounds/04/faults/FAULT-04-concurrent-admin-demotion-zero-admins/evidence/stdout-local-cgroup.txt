@@ -1,0 +1,18 @@
+
+==============================================================================
+FAULT-04 (PROP-21 Part 1): Concurrent Last-Two-Admin Demotion Leaves Zero Admins (mode=local-cgroup)
+Target: Jellyfin 12.4.0 (jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771)
+==============================================================================
+
+[local-cgroup] Running serialized control + up to 8 concurrent barrier attempts (--cpus=0.08)...
+      Serialized control: [admin2=204, sole_admin1=403] -> PASS
+      Attempt 1/8: statuses=[204, 204], admins_left=[]
+
+------------------------------------------------------------------------------
+CONTROL   : PASS — Serialized demotion control (admin2 -> 204, sole admin1 -> 403)
+            statuses=[204, 403]
+EXPECTED  : Concurrent demotion of the last two admins serializes so at most one succeeds ([204, 403]) and >= 1 admin remains.
+ACTUAL    : reproduced=True over 1 attempts; sqlite_admin_perm_count=0, repromote_status=403, post_restart_admins=[]
+VERDICT   : DEFECT REPRODUCED
+------------------------------------------------------------------------------
+

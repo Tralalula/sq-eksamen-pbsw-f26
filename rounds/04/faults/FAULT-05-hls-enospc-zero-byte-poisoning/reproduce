@@ -1,0 +1,309 @@
+#!/usr/bin/env python3
+"""
+FAULT-05 (PROP-31) — Single-command reproduction:
+Transient ENOSPC on /cache/transcodes serves HTTP 200 with 0 bytes (or a
+truncated ~36 KiB segment) and fails to passively auto-recover after 70s
+(PingTimer short-circuits on job.HasExited), whereas explicit
+DELETE /Videos/ActiveEncodings recovers the same PlaySessionId cleanly.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(REPO_ROOT / "rounds" / "04" / "lib"))
+
+from jf_common import (  # noqa: E402
+    DisposableJellyfin,
+    JELLYFIN_COMMIT,
+    JELLYFIN_IMAGE,
+    JELLYFIN_VERSION,
+    ffprobe_bytes,
+    make_synthetic_mp4,
+    print_banner,
+    print_summary,
+    sanitize_for_evidence,
+)
+
+ADMIN_USER = "repro_admin"
+ADMIN_PASS = "ReproAdmin!23"
+
+
+def fetch_first_segment_url(jf: DisposableJellyfin, item_id: str, play_session_id: str) -> str:
+    q = {
+        "MediaSourceId": item_id,
+        "DeviceId": jf.client.device_id,
+        "PlaySessionId": play_session_id,
+        "VideoCodec": "h264",
+        "AudioCodec": "aac",
+        "VideoBitrate": "200000",
+        "AudioBitrate": "64000",
+        "TranscodingMaxAudioChannels": "2",
+        "SegmentContainer": "ts",
+        "MinSegments": "1",
+        "BreakOnNonKeyFrames": "true",
+    }
+    st, master = jf.client.request("GET", f"/Videos/{item_id}/master.m3u8", query=q, raw_bytes=True)
+    if st != 200:
+        raise RuntimeError(f"GET master.m3u8 failed: HTTP {st}")
+    m_lines = [ln.strip() for ln in master.decode("utf-8", "replace").splitlines() if ln.strip() and not ln.startswith("#")]
+    if not m_lines:
+        raise RuntimeError("master.m3u8 contained no variant URL")
+    var_path = m_lines[0] if m_lines[0].startswith("/") else f"/Videos/{item_id}/{m_lines[0]}"
+
+    st2, m3u8 = jf.client.request("GET", var_path, raw_bytes=True)
+    if st2 != 200:
+        raise RuntimeError(f"GET variant m3u8 failed: HTTP {st2}")
+    lines = [ln.strip() for ln in m3u8.decode("utf-8", "replace").splitlines() if ln.strip() and not ln.startswith("#") and ".ts" in ln]
+    if not lines:
+        raise RuntimeError("variant m3u8 contained no .ts segment URL")
+    first = lines[0]
+    if first.startswith("http://") or first.startswith("https://"):
+        first = "/" + first.split("://", 1)[1].split("/", 1)[1]
+    elif not first.startswith("/"):
+        first = f"/Videos/{item_id}/{first}"
+    if "DeviceId=" not in first:
+        sep = "&" if "?" in first else "?"
+        first = f"{first}{sep}DeviceId={jf.client.device_id}"
+    return first
+
+
+def fetch_segment(jf: DisposableJellyfin, seg_path: str) -> tuple[int | None, bytes, dict[str, Any]]:
+    st, data = jf.client.request("GET", seg_path, raw_bytes=True, timeout=60.0)
+    raw = data if isinstance(data, (bytes, bytearray)) else b""
+    probe = ffprobe_bytes(bytes(raw))
+    return st, bytes(raw), probe
+
+
+def list_transcodes(jf: DisposableJellyfin) -> list[dict[str, Any]]:
+    p = jf.docker_exec(
+        "sh",
+        "-ec",
+        "for f in /cache/transcodes/*; do [ -e \"$f\" ] && stat -c '%n %s' \"$f\"; done || true",
+        check=False,
+    )
+    out = []
+    for ln in p.stdout.splitlines():
+        parts = ln.strip().rsplit(" ", 1)
+        if len(parts) == 2 and parts[1].isdigit():
+            out.append({"name": Path(parts[0]).name, "bytes": int(parts[1])})
+    return sorted(out, key=lambda x: x["name"])
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Reproduce FAULT-05 (PROP-31)")
+    ap.add_argument("--out-json", type=Path, help="Optional path to write sanitized JSON summary")
+    ap.add_argument(
+        "--skip-passive-wait",
+        action="store_true",
+        help="Skip the 70s passive kill-timer wait (faster smoke run; full verification runs 70s wait)",
+    )
+    args = ap.parse_args()
+
+    print_banner("FAULT-05 (PROP-31)", "HLS ENOSPC HTTP 200 Zero-Byte / Truncated Segment & Passive Non-Recovery")
+    t0 = time.monotonic()
+
+    # 2 MiB tmpfs gives plenty of room for clean control + precise ENOSPC / 36 KiB carving
+    with DisposableJellyfin(
+        "f05-hls",
+        extra_docker_args=["--mount", "type=tmpfs,dst=/cache/transcodes,tmpfs-size=2097152"],
+    ) as jf:
+        make_synthetic_mp4(jf.media_dir / "Beacon_S01E01.mp4", color="teal", duration_s=18)
+        jf.start()
+        jf.client.complete_wizard(ADMIN_USER, ADMIN_PASS, server_name="HLS-Repro")
+        jf.client.login(ADMIN_USER, ADMIN_PASS)
+        jf.client.add_movie_library("Movies", "/media")
+        movies = jf.client.wait_for_movies(["Beacon_S01E01"])
+        item_id = movies["Beacon_S01E01"]
+
+        # 1. Clean Control (ample free space)
+        print("[1/5] Control A: Clean HLS transcode with free space...", flush=True)
+        seg_clean = fetch_first_segment_url(jf, item_id, "r4-hls-clean")
+        st_clean, raw_clean, probe_clean = fetch_segment(jf, seg_clean)
+        print(
+            f"      Clean 0.ts: HTTP {st_clean}, {len(raw_clean)} B, "
+            f"ffprobe valid={probe_clean['valid']} streams={probe_clean['streams']}",
+            flush=True,
+        )
+        jf.client.request(
+            "DELETE",
+            "/Videos/ActiveEncodings",
+            query={"deviceId": jf.client.device_id, "playSessionId": "r4-hls-clean"},
+        )
+        time.sleep(2.5)
+
+        # 2. ENOSPC 0 B free -> HTTP 200 / 0 bytes + immediate retry after freeing space
+        print("[2/5] Trigger Arm 1: Fill /cache/transcodes to 0 B free -> request 0.ts...", flush=True)
+        seg_enospc = fetch_first_segment_url(jf, item_id, "r4-hls-enospc")
+        jf.docker_exec(
+            "sh",
+            "-c",
+            "dd if=/dev/zero of=/cache/transcodes/.fill bs=4096 2>/dev/null || true",
+            check=False,
+        )
+        st_enospc, raw_enospc, probe_enospc = fetch_segment(jf, seg_enospc)
+        files_under_enospc = list_transcodes(jf)
+        print(
+            f"      Under ENOSPC: HTTP {st_enospc}, {len(raw_enospc)} B, files={files_under_enospc}",
+            flush=True,
+        )
+
+        # Free space and retry SAME PlaySessionId immediately
+        jf.docker_exec("rm", "-f", "/cache/transcodes/.fill")
+        st_retry, raw_retry, probe_retry = fetch_segment(jf, seg_enospc)
+        print(
+            f"      Immediate retry after freeing space (same PlaySessionId): "
+            f"HTTP {st_retry}, {len(raw_retry)} B",
+            flush=True,
+        )
+
+        # 3. Passive 70s wait arm (CTRL-F05 Arm 2: does 60s kill timer clean up?)
+        passive_arm: dict[str, Any] = {"skipped": args.skip_passive_wait}
+        if not args.skip_passive_wait:
+            print("[3/5] Trigger Arm 2 (CTRL-F05): Waiting 70s passively to test 60s auto-clean kill timer...", flush=True)
+            time.sleep(70.0)
+            st_70, raw_70, _ = fetch_segment(jf, seg_enospc)
+            files_after_70 = list_transcodes(jf)
+            passive_arm = {
+                "skipped": False,
+                "wait_seconds": 70,
+                "status": st_70,
+                "bytes": len(raw_70),
+                "auto_recovered": st_70 == 200 and len(raw_70) > 0,
+                "files": files_after_70,
+            }
+            print(
+                f"      After 70s passive wait: HTTP {st_70}, {len(raw_70)} B "
+                f"(auto_recovered={passive_arm['auto_recovered']})",
+                flush=True,
+            )
+        else:
+            print("[3/5] Trigger Arm 2: Skipped 70s passive wait (--skip-passive-wait).", flush=True)
+
+        # 4. Control B (CTRL-F05 Arm 1): Explicit DELETE /Videos/ActiveEncodings recovers SAME PlaySessionId
+        print("[4/5] Control B (CTRL-F05): Explicit DELETE /Videos/ActiveEncodings -> retry same PlaySessionId...", flush=True)
+        st_del, _ = jf.client.request(
+            "DELETE",
+            "/Videos/ActiveEncodings",
+            query={"deviceId": jf.client.device_id, "playSessionId": "r4-hls-enospc"},
+        )
+        time.sleep(2.5)
+        st_rec, raw_rec, probe_rec = fetch_segment(jf, seg_enospc)
+        print(
+            f"      DELETE ActiveEncodings={st_del} -> same PlaySessionId retry: "
+            f"HTTP {st_rec}, {len(raw_rec)} B, ffprobe valid={probe_rec['valid']} streams={probe_rec['streams']}",
+            flush=True,
+        )
+        jf.client.request(
+            "DELETE",
+            "/Videos/ActiveEncodings",
+            query={"deviceId": jf.client.device_id, "playSessionId": "r4-hls-enospc"},
+        )
+        time.sleep(2.5)
+
+        # 5. Trigger Arm 3 (CTRL-F05 Arm 3): Non-zero partial truncation (~36 KiB free)
+        print("[5/5] Trigger Arm 3 (CTRL-F05): Leave 36 KiB free on tmpfs -> partial non-zero truncation...", flush=True)
+        seg_partial = fetch_first_segment_url(jf, item_id, "r4-hls-partial")
+        jf.docker_exec(
+            "sh",
+            "-ec",
+            (
+                "avail_kb=$(df -Pk /cache/transcodes | awk 'NR==2 {print $4}'); "
+                "fill_kb=$((avail_kb - 36)); "
+                "dd if=/dev/zero of=/cache/transcodes/.fill bs=1024 count=$fill_kb 2>/dev/null || true"
+            ),
+            check=False,
+        )
+        st_part, raw_part, probe_part = fetch_segment(jf, seg_partial)
+        jf.docker_exec("rm", "-f", "/cache/transcodes/.fill")
+        print(
+            f"      36 KiB free 0.ts: HTTP {st_part}, {len(raw_part)} B (vs clean {len(raw_clean)} B), "
+            f"ffprobe valid={probe_part['valid']} duration={probe_part['duration']}",
+            flush=True,
+        )
+
+        ctrl_clean_ok = st_clean == 200 and probe_clean["valid"] and len(raw_clean) > 50_000
+        ctrl_recovery_ok = st_del in (200, 204) and st_rec == 200 and probe_rec["valid"] and len(raw_rec) > 50_000
+        controls_passed = ctrl_clean_ok and ctrl_recovery_ok
+
+        zero_byte_ok = st_enospc == 200 and len(raw_enospc) == 0 and st_retry == 200 and len(raw_retry) == 0
+        passive_ok = True if args.skip_passive_wait else (passive_arm["status"] == 200 and passive_arm["bytes"] == 0)
+        partial_ok = st_part == 200 and 0 < len(raw_part) < (len(raw_clean) // 2)
+        reproduced = controls_passed and zero_byte_ok and passive_ok and partial_ok
+
+        summary = {
+            "fault_id": "FAULT-05",
+            "property_id": "PROP-31",
+            "target_version": JELLYFIN_VERSION,
+            "target_commit": JELLYFIN_COMMIT,
+            "target_image": JELLYFIN_IMAGE,
+            "elapsed_s": round(time.monotonic() - t0, 2),
+            "controls": {
+                "clean_transcode": {"status": st_clean, "bytes": len(raw_clean), "ffprobe": probe_clean},
+                "explicit_active_encodings_recovery": {
+                    "delete_status": st_del,
+                    "retry_status": st_rec,
+                    "retry_bytes": len(raw_rec),
+                    "ffprobe": probe_rec,
+                },
+                "all_passed": controls_passed,
+            },
+            "violations": {
+                "enospc_zero_byte": {
+                    "under_enospc_status": st_enospc,
+                    "under_enospc_bytes": len(raw_enospc),
+                    "immediate_retry_status": st_retry,
+                    "immediate_retry_bytes": len(raw_retry),
+                    "files_under_enospc": files_under_enospc,
+                },
+                "passive_70s_wait": passive_arm,
+                "partial_36kib_truncation": {
+                    "status": st_part,
+                    "bytes": len(raw_part),
+                    "clean_reference_bytes": len(raw_clean),
+                    "ffprobe": probe_part,
+                },
+            },
+            "reproduced": reproduced,
+        }
+
+        if args.out_json:
+            args.out_json.parent.mkdir(parents=True, exist_ok=True)
+            args.out_json.write_text(
+                json.dumps(sanitize_for_evidence(summary), indent=2) + "\n", encoding="utf-8"
+            )
+
+        print_summary(
+            control_label="Clean transcode + explicit DELETE /Videos/ActiveEncodings recovery",
+            control_passed=controls_passed,
+            control_detail=(
+                f"clean={len(raw_clean)} B (ffprobe valid={probe_clean['valid']}), "
+                f"post-DELETE same-session={len(raw_rec)} B (ffprobe valid={probe_rec['valid']})"
+            ),
+            expected=(
+                "HLS segment request under ENOSPC fails with non-2xx error, cleans failed 0-byte/truncated "
+                "file, and recovers automatically once space is restored."
+            ),
+            actual=(
+                f"0 B free -> HTTP {st_enospc} / {len(raw_enospc)} B; post-recovery immediate retry -> "
+                f"HTTP {st_retry} / {len(raw_retry)} B; "
+                + (
+                    f"after 70s passive wait -> HTTP {passive_arm['status']} / {passive_arm['bytes']} B; "
+                    if not args.skip_passive_wait
+                    else ""
+                )
+                + f"36 KiB free -> HTTP {st_part} serving truncated {len(raw_part)} B (vs {len(raw_clean)} B clean)."
+            ),
+            reproduced=reproduced,
+        )
+        return 0 if reproduced else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

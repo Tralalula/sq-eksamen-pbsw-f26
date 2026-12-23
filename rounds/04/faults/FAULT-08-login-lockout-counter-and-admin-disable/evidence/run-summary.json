@@ -1,0 +1,92 @@
+{
+  "fault_id": "FAULT-08",
+  "property_id": "PROP-21",
+  "target_version": "12.4.0",
+  "target_commit": "83d0d0e7f76e23e2e085c8ff67d28b772d35967d",
+  "target_image": "jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771",
+  "elapsed_s": 116.37,
+  "control_default_lockout_disabled": {
+    "passed": true,
+    "steps": [
+      {
+        "attempt": 1,
+        "login_status": 401,
+        "is_disabled": false,
+        "invalid_login_attempt_count": 1
+      },
+      {
+        "attempt": 2,
+        "login_status": 401,
+        "is_disabled": false,
+        "invalid_login_attempt_count": 2
+      },
+      {
+        "attempt": 3,
+        "login_status": 401,
+        "is_disabled": false,
+        "invalid_login_attempt_count": 3
+      },
+      {
+        "attempt": 4,
+        "login_status": 401,
+        "is_disabled": false,
+        "invalid_login_attempt_count": 4
+      },
+      {
+        "attempt": 5,
+        "login_status": 401,
+        "is_disabled": false,
+        "invalid_login_attempt_count": 5
+      }
+    ],
+    "correct_password_after_5_failures_status": 200
+  },
+  "trigger_threshold_3": {
+    "steps": [
+      {
+        "attempt": 1,
+        "login_status": 401,
+        "is_disabled": false,
+        "invalid_login_attempt_count": 1
+      },
+      {
+        "attempt": 2,
+        "login_status": 401,
+        "is_disabled": false,
+        "invalid_login_attempt_count": 2
+      },
+      {
+        "attempt": 3,
+        "login_status": 401,
+        "is_disabled": true,
+        "invalid_login_attempt_count": 4
+      }
+    ],
+    "attempt_4_correct_password_status": 403,
+    "count_after_attempt_4": 4,
+    "preexisting_admin_token_status_after_lockout": 401,
+    "enabled_admins_left": []
+  },
+  "trigger_threshold_0_footgun": {
+    "submitted_threshold": 0,
+    "stored_threshold": 3,
+    "disabled_after_3_attempts": true,
+    "count_after_3_attempts": 4
+  },
+  "ui_evidence": {
+    "video": "fault08-sole-admin-login-lockout.mp4",
+    "screenshots": [
+      "01-login-screen-initial.png",
+      "02-locked-out-after-3-wrong-attempts.png",
+      "03-correct-password-rejected-after-reload.png"
+    ],
+    "post_correct_password_ui_state": {
+      "hash": "#/login",
+      "stillOnLogin": true,
+      "toastOrErrorText": [
+        "You are not authorized to access the server at this time. Please contact your server administrator for more information."
+      ]
+    }
+  },
+  "reproduced": true
+}

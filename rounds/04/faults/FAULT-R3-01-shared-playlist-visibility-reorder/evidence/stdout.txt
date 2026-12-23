@@ -1,0 +1,23 @@
+
+==============================================================================
+FAULT-R3-01 (PROP-24): Shared Playlist Visibility-Filtered Forward Reordering Returns 204 & Snaps Back
+Target: Jellyfin 12.4.0 (jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771)
+==============================================================================
+
+[1/4] Control A: All-visible [V1,V2,V3] move V1 (0 -> 1)...
+      HTTP 204 -> editor=['V2_Beta', 'V1_Alpha', 'V3_Gamma']
+[2/4] Control B: Reverse move [V1,H1,V2,V3] move V3 (2 -> 0)...
+      HTTP 204 -> owner=['V3_Gamma', 'V1_Alpha', 'H1_Hidden', 'V2_Beta'], editor=['V3_Gamma', 'V1_Alpha', 'V2_Beta']
+[3/4] Witness 1 (0 -> 1): Executing real Chrome drag-and-drop & recording MP4...
+      Witness 1: HTTP 204 -> owner=['H1_Hidden', 'V1_Alpha', 'V2_Beta', 'V3_Gamma'], editor=['V1_Alpha', 'V2_Beta', 'V3_Gamma'] (expected editor [V2,V1,V3])
+[4/4] Witness 2 (0 -> 2): [V1,V2,H1,V3] move V1 to end (0 -> 2) + cold restart check...
+      Witness 2: HTTP 204 -> owner=['V2_Beta', 'H1_Hidden', 'V1_Alpha', 'V3_Gamma'], editor=['V2_Beta', 'V1_Alpha', 'V3_Gamma'] (expected editor [V2,V3,V1])
+
+------------------------------------------------------------------------------
+CONTROL   : PASS — All-visible 0->1 AND reverse 2->0 with hidden item
+            all_visible=['V2_Beta', 'V1_Alpha', 'V3_Gamma'], reverse=['V3_Gamma', 'V1_Alpha', 'V2_Beta']
+EXPECTED  : Forward 0->1 yields editor [V2,V1,V3]; move-to-end 0->2 yields editor [V2,V3,V1].
+ACTUAL    : 0->1 returned HTTP 204 yet persisted owner=['H1_Hidden', 'V1_Alpha', 'V2_Beta', 'V3_Gamma'] (editor unchanged ['V1_Alpha', 'V2_Beta', 'V3_Gamma'], snaps back on reload); 0->2 returned HTTP 204 yet persisted owner=['V2_Beta', 'H1_Hidden', 'V1_Alpha', 'V3_Gamma'] (editor=['V2_Beta', 'V1_Alpha', 'V3_Gamma']).
+VERDICT   : DEFECT REPRODUCED
+------------------------------------------------------------------------------
+

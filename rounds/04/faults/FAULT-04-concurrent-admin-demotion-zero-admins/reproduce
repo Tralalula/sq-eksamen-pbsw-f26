@@ -1,0 +1,534 @@
+#!/usr/bin/env python3
+"""
+FAULT-04 (PROP-21 Part 1) — Single-command reproduction:
+Concurrent demotion of the last two administrators (POST /Users/{A|B}/Policy
+with IsAdministrator=false) leaves ZERO enabled administrators in jellyfin.db.
+
+Supports two execution modes:
+  --mode rewindvm     (default when $SCALEWAY_IP is set): runs a fresh single-vCPU
+                      RewindVM recording on $SCALEWAY_IP (baseline schedule 0 passes
+                      with [204, 403], 1 admin left) and forks at the barrier marker
+                      with --schedule 1 -> [204, 204], 0 admins in SQLite Permissions,
+                      re-promotion rejected with HTTP 403, plus deterministic replay!
+  --mode local-cgroup (default when $SCALEWAY_IP is unset): attempts native Linux
+                      reproduction on a disposable CPU-throttled Docker container
+                      (--cpus=0.08) with serialized control + concurrent barrier rounds.
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import threading
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(REPO_ROOT / "rounds" / "04" / "lib"))
+
+from jf_common import (  # noqa: E402
+    DisposableJellyfin,
+    JELLYFIN_COMMIT,
+    JELLYFIN_IMAGE,
+    JELLYFIN_VERSION,
+    JellyfinClient,
+    db_query,
+    print_banner,
+    print_summary,
+    sanitize_for_evidence,
+)
+
+ADMIN1_USER = "admin1"
+ADMIN1_PASS = "AdminOne!23"
+ADMIN2_USER = "admin2"
+ADMIN2_PASS = "AdminTwo!23"
+
+
+def demote_user(base_url: str, token: str, user_id: str, policy: dict[str, Any], dev: str) -> tuple[int | None, Any]:
+    cli = JellyfinClient(base_url, token=token, device_id=dev)
+    p = dict(policy)
+    p["IsAdministrator"] = False
+    return cli.request("POST", f"/Users/{user_id}/Policy", body=p, timeout=45.0)
+
+
+def run_local_cgroup(max_attempts: int = 8) -> dict[str, Any]:
+    print(f"[local-cgroup] Running serialized control + up to {max_attempts} concurrent barrier attempts (--cpus=0.08)...", flush=True)
+    with DisposableJellyfin(
+        "f04-cgroup",
+        extra_docker_args=["--cpus=0.08", "--memory=260m", "--memory-swap=260m"],
+    ) as jf:
+        jf.start(timeout_s=150.0)
+        jf.client.complete_wizard(ADMIN1_USER, ADMIN1_PASS, server_name="F04-Local")
+        auth1 = jf.client.login(ADMIN1_USER, ADMIN1_PASS)
+        admin1_id = auth1["User"]["Id"]
+
+        # Create API key for independent observation
+        jf.client.request("POST", "/Auth/Keys", query={"app": "f04-oracle"})
+        _, keys_resp = jf.client.request("GET", "/Auth/Keys")
+        api_key = keys_resp["Items"][0]["AccessToken"]
+        oracle = JellyfinClient(jf.base_url, token=api_key, device_id="f04-oracle")
+
+        # Serialized control: create admin2, demote admin2 sequentially, then attempt to demote sole admin1 -> must be 403
+        admin2 = jf.client.create_user(ADMIN2_USER, ADMIN2_PASS, is_admin=True)
+        admin2_id = admin2["Id"]
+        _, u1_obj = oracle.request("GET", f"/Users/{admin1_id}")
+        _, u2_obj = oracle.request("GET", f"/Users/{admin2_id}")
+
+        st_seq1, _ = demote_user(jf.base_url, api_key, admin2_id, u2_obj["Policy"], "seq-1")
+        st_seq2, _ = demote_user(jf.base_url, api_key, admin1_id, u1_obj["Policy"], "seq-2")
+        ctrl_passed = (st_seq1 == 204 and st_seq2 == 403)
+        print(f"      Serialized control: [admin2={st_seq1}, sole_admin1={st_seq2}] -> {'PASS' if ctrl_passed else 'FAIL'}", flush=True)
+
+        # Re-promote admin2 and attempt concurrent barrier bursts
+        attempt_logs = []
+        hit = False
+        repromote_status = None
+        sqlite_admins_after = None
+        post_restart_admins = None
+
+        for attempt in range(1, max_attempts + 1):
+            # Ensure exactly 2 enabled admins (admin1, admin2)
+            for uid in (admin1_id, admin2_id):
+                _, uo = oracle.request("GET", f"/Users/{uid}")
+                pol = dict(uo["Policy"])
+                pol["IsAdministrator"] = True
+                pol["IsDisabled"] = False
+                oracle.request("POST", f"/Users/{uid}/Policy", body=pol)
+
+            c1 = JellyfinClient(jf.base_url, device_id=f"c1-{attempt}")
+            c2 = JellyfinClient(jf.base_url, device_id=f"c2-{attempt}")
+            c1.login(ADMIN1_USER, ADMIN1_PASS)
+            c2.login(ADMIN2_USER, ADMIN2_PASS)
+            _, u1 = oracle.request("GET", f"/Users/{admin1_id}")
+            _, u2 = oracle.request("GET", f"/Users/{admin2_id}")
+
+            bar = threading.Barrier(2)
+
+            def fire(cli_tok: str, uid: str, pol: dict[str, Any], dev: str) -> int | None:
+                bar.wait(timeout=20.0)
+                st, _ = demote_user(jf.base_url, cli_tok, uid, pol, dev)
+                return st
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
+                f1 = ex.submit(fire, c1.token, admin1_id, u1["Policy"], f"d1-{attempt}")
+                f2 = ex.submit(fire, c2.token, admin2_id, u2["Policy"], f"d2-{attempt}")
+                s1, s2 = f1.result(), f2.result()
+
+            _, users_now = oracle.request("GET", "/Users")
+            admins_left = [
+                u["Name"]
+                for u in users_now
+                if u.get("Policy", {}).get("IsAdministrator") and not u.get("Policy", {}).get("IsDisabled")
+            ]
+            attempt_logs.append({"attempt": attempt, "statuses": [s1, s2], "admins_left": admins_left})
+            print(f"      Attempt {attempt}/{max_attempts}: statuses={[s1, s2]}, admins_left={admins_left}", flush=True)
+
+            if len(admins_left) == 0:
+                hit = True
+                # Verify SQLite Permissions table directly (PermissionKind.IsAdministrator == 0)
+                perm_rows = db_query(
+                    jf.config_dir,
+                    "SELECT COUNT(*) AS c FROM Permissions WHERE Kind = 0 AND Value = 1",
+                )
+                sqlite_admins_after = int(perm_rows[0]["c"]) if perm_rows else -1
+
+                # Verify demoted admin1 token receives 403 trying to re-promote itself
+                p_self = dict(u1["Policy"])
+                p_self["IsAdministrator"] = True
+                repromote_status, _ = c1.request("POST", f"/Users/{admin1_id}/Policy", body=p_self)
+
+                # Verify survives cold restart
+                jf.restart(timeout_s=150.0)
+                _, users_post = oracle.request("GET", "/Users")
+                post_restart_admins = [
+                    u["Name"]
+                    for u in users_post
+                    if u.get("Policy", {}).get("IsAdministrator") and not u.get("Policy", {}).get("IsDisabled")
+                ]
+                break
+
+        return {
+            "mode": "local-cgroup",
+            "control_serialized_passed": ctrl_passed,
+            "control_statuses": [st_seq1, st_seq2],
+            "attempts": attempt_logs,
+            "reproduced": bool(ctrl_passed and hit and sqlite_admins_after == 0 and repromote_status == 403 and post_restart_admins == []),
+            "sqlite_admin_permission_count": sqlite_admins_after,
+            "demoted_admin_repromote_status": repromote_status,
+            "post_restart_enabled_admins": post_restart_admins,
+        }
+
+
+REWIND_TEST_PY = r'''"""Runs entirely inside RewindVM: Jellyfin 12.4.0 + serialized control + concurrent last-2-admin demotion."""
+import concurrent.futures
+import json
+import os
+import sqlite3
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.request
+
+env = dict(item.split('=', 1) for item in json.load(open('/image-env.json')))
+env['HOME'] = '/root'
+server = subprocess.Popen(['/jellyfin/jellyfin'], env=env)
+
+def req(method, path, token=None, body=None, dev='rw-f04'):
+    hdrs = {'Accept': 'application/json'}
+    auth = f'MediaBrowser Client="RewindF04", Device="RewindVM", DeviceId="{dev}", Version="12.4.0"'
+    if token:
+        auth += f', Token="{token}"'
+    hdrs['Authorization'] = auth
+    data = None
+    if body is not None:
+        hdrs['Content-Type'] = 'application/json'
+        data = json.dumps(body).encode('utf-8')
+    elif method == 'POST':
+        data = b''
+    r = urllib.request.Request('http://127.0.0.1:8096' + path, data=data, method=method, headers=hdrs)
+    try:
+        with urllib.request.urlopen(r, timeout=30) as resp:
+            raw = resp.read()
+            return resp.status, (json.loads(raw) if raw else None)
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode('utf-8', 'replace')[:200]
+    except OSError as e:
+        return None, str(e)
+
+try:
+    streak = 0
+    for _ in range(180):
+        if server.poll() is not None:
+            raise RuntimeError(f'Jellyfin exited {server.returncode}')
+        st, info = req('GET', '/System/Info/Public')
+        if st == 200 and isinstance(info, dict) and info.get('Version'):
+            streak += 1
+            if streak >= 3:
+                print('JF health=Healthy version=' + str(info.get('Version')))
+                break
+        else:
+            streak = 0
+        time.sleep(1)
+    else:
+        raise TimeoutError('ready')
+
+    # Complete wizard
+    req('GET', '/Startup/User')
+    req('POST', '/Startup/Configuration', body={'ServerName': 'RewindF04', 'UICulture': 'en-US', 'MetadataCountryCode': 'US', 'PreferredMetadataLanguage': 'en'})
+    req('POST', '/Startup/RemoteAccess', body={'EnableRemoteAccess': False})
+    req('POST', '/Startup/User', body={'Name': 'admin1', 'Password': 'AdminOne!23'})
+    req('POST', '/Startup/Complete')
+
+    st, a1 = req('POST', '/Users/AuthenticateByName', body={'Username': 'admin1', 'Pw': 'AdminOne!23'}, dev='dev-a1')
+    assert st == 200
+    tok1 = a1['AccessToken']
+    id1 = a1['User']['Id']
+
+    # Create API key for independent observation
+    req('POST', '/Auth/Keys?app=rw-oracle', token=tok1)
+    _, keys = req('GET', '/Auth/Keys', token=tok1)
+    apikey = keys['Items'][0]['AccessToken']
+
+    # Create admin2
+    st, u2 = req('POST', '/Users/New', token=apikey, body={'Name': 'admin2', 'Password': 'AdminTwo!23'})
+    assert st == 200
+    id2 = u2['Id']
+    _, u2_full = req('GET', f'/Users/{id2}', token=apikey)
+    pol2 = dict(u2_full['Policy']); pol2['IsAdministrator'] = True
+    req('POST', f'/Users/{id2}/Policy', token=apikey, body=pol2)
+    st, a2 = req('POST', '/Users/AuthenticateByName', body={'Username': 'admin2', 'Pw': 'AdminTwo!23'}, dev='dev-a2')
+    assert st == 200
+    tok2 = a2['AccessToken']
+
+    _, u1_full = req('GET', f'/Users/{id1}', token=apikey)
+    _, u2_full = req('GET', f'/Users/{id2}', token=apikey)
+    dem1 = dict(u1_full['Policy']); dem1['IsAdministrator'] = False
+    dem2 = dict(u2_full['Policy']); dem2['IsAdministrator'] = False
+
+    print('JF MARKER=CONCURRENT_ADMIN_DEMOTE', flush=True)
+
+    bar = threading.Barrier(2)
+    def go(tok, uid, pol, dev):
+        bar.wait(timeout=30)
+        return req('POST', f'/Users/{uid}/Policy', token=tok, body=pol, dev=dev)[0]
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
+        f1 = ex.submit(go, tok1, id1, dem1, 'dev-dem1')
+        f2 = ex.submit(go, tok2, id2, dem2, 'dev-dem2')
+        statuses = [f1.result(), f2.result()]
+
+    _, users = req('GET', '/Users', token=apikey)
+    admins_left = [u['Name'] for u in users if u['Policy']['IsAdministrator'] and not u['Policy']['IsDisabled']]
+
+    # Check if admin1 can re-promote itself after demotion
+    prom1 = dict(dem1); prom1['IsAdministrator'] = True
+    reprom_st, _ = req('POST', f'/Users/{id1}/Policy', token=tok1, body=prom1, dev='dev-a1')
+
+    # Direct SQLite check (read-only)
+    db_path = '/config/data/jellyfin.db'
+    con = sqlite3.connect(f'file:{db_path}?mode=ro', uri=True)
+    perm_cnt = con.execute('SELECT COUNT(*) FROM Permissions WHERE Kind = 0 AND Value = 1').fetchone()[0]
+    con.close()
+
+    result = {
+        'demote_statuses': statuses,
+        'enabled_admins_left': admins_left,
+        'enabled_admin_count': len(admins_left),
+        'sqlite_admin_perm_count': perm_cnt,
+        'admin1_repromote_status': reprom_st,
+    }
+    print('JF RESULT=' + json.dumps(result), flush=True)
+finally:
+    if server.poll() is None:
+        server.terminate()
+        try:
+            server.wait(timeout=12)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait()
+'''
+
+
+def run_rewindvm(schedule: int = 1) -> dict[str, Any]:
+    host = os.environ.get("SCALEWAY_IP")
+    if not host:
+        raise RuntimeError("Set SCALEWAY_IP in your environment to run --mode rewindvm")
+
+    print(f"[rewindvm] Dispatching fresh single-vCPU record + schedule-{schedule} fork on $SCALEWAY_IP...", flush=True)
+    ssh_base = [
+        "ssh",
+        "-oBatchMode=yes",
+        "-oForwardAgent=no",
+        "-oStrictHostKeyChecking=yes",
+        f"root@{host}",
+    ]
+
+    remote_script = f"""
+set -euo pipefail
+umask 077
+unset XDG_RUNTIME_DIR
+export PATH="$HOME/rewind-review/rewind-x86_64-linux/bin:$PATH"
+exec 9>"$HOME/.sq-lock"
+flock -w 300 9
+
+WORK=$(mktemp -d "$HOME/r4-f04.XXXXXXXX")
+cleanup() {{
+  chmod -R u+w "$WORK" 2>/dev/null || true
+  rm -rf "$WORK" 2>/dev/null || true
+}}
+trap cleanup EXIT
+cd "$WORK"
+
+# Reuse verified local cached archive if present
+ARCHIVE=""
+for cand in "$HOME/cache"/jelly*.tar "$HOME"/jf.*/jelly.tar; do
+  if [ -f "$cand" ]; then ARCHIVE="$cand"; break; fi
+done
+if [ -z "$ARCHIVE" ]; then
+  echo "ERROR: No cached Jellyfin archive found under $HOME" >&2
+  exit 2
+fi
+
+cp -R "$HOME/jf.cleancheck.bbGuOSgT/flake.nix" "$HOME/jf.cleancheck.bbGuOSgT/flake.lock" . 2>/dev/null || true
+if [ ! -f flake.nix ]; then
+  SRC_EX=$(ls -d "$HOME"/jf.* 2>/dev/null | head -n 1)
+  cp -R "$SRC_EX/flake.nix" "$SRC_EX/flake.lock" .
+fi
+
+mkdir pinned
+cp flake.nix flake.lock pinned/
+nix --extra-experimental-features "nix-command flakes" build --no-write-lock-file --out-link python-env "path:$PWD/pinned#python"
+PY=$(readlink -f python-env)
+
+CONFIG=995797bf87597b4247190e0034827f7887b34e75a4f603374591eab4f44172cb
+tar -xOf "$ARCHIVE" "$CONFIG.json" | sha256sum -c <(echo "$CONFIG  -") >/dev/null
+
+if [ -d "$HOME/jf.cleancheck.bbGuOSgT/tools" ]; then
+  cp -a "$HOME/jf.cleancheck.bbGuOSgT/tools" ./tools
+else
+  apt-get download umoci >/dev/null
+  dpkg-deb -x umoci*.deb tools
+fi
+
+skopeo copy --dest-compress-format gzip "docker-archive:$ARCHIVE" oci:oci:jf >/dev/null
+tools/usr/bin/umoci unpack --rootless --image oci:jf bundle
+ROOT=bundle/rootfs
+nix-store -qR "$PY" > closure.txt
+while read -r sp; do cp -a --parents "$sp" "$ROOT"; done < closure.txt
+
+cat > "$ROOT/test.py" <<'PYEOF'
+{REWIND_TEST_PY}
+PYEOF
+
+python3 -c 'import json;json.dump(json.load(open("bundle/config.json"))["process"]["env"],open("bundle/rootfs/image-env.json","w"))'
+
+echo "=== STEP 1: RECORD BASELINE ==="
+set +e
+timeout 420 rewind run --cpu host --mem 8192 --clock exits --seed 125 --epoch 1797724800 --timeout 300 --root bundle/rootfs -- "$PY/bin/python3" -u /test.py > rec.out 2>&1
+REC_RC=$?
+set -e
+cat rec.out
+if [ "$REC_RC" -ne 0 ]; then
+  echo "RECORD_FAILED rc=$REC_RC"
+  exit "$REC_RC"
+fi
+REC_ID=$(grep -oE 'rewind: run [0-9a-f]{{16}}' rec.out | awk '{{print $3}}' | tail -n 1)
+echo "PARENT_ID=$REC_ID"
+
+LOG_OUT=$(rewind log --steps "$REC_ID")
+echo "$LOG_OUT" | grep 'JF ' || true
+MARKER_STEP=$(echo "$LOG_OUT" | grep 'JF MARKER=CONCURRENT_ADMIN_DEMOTE' | awk '{{print $1}}' | head -n 1)
+echo "MARKER_STEP=$MARKER_STEP"
+
+echo "=== STEP 2: REPLAY BASELINE ==="
+timeout 300 rewind replay "$REC_ID" 2>&1 | tail -n 10
+
+echo "=== STEP 3: FORK SCHEDULES (starting at {schedule}) ==="
+FORK_ID=""
+CHOSEN_SCHED=""
+for s in {schedule} 2 3 4 5 7 9 11 13 17 23; do
+  timeout 180 rewind fork "$REC_ID" "$MARKER_STEP" --schedule "$s" --stall-max 5ms --timeout 120 > fork.out 2>&1 || continue
+  FID=$(grep -oE 'rewind: run [0-9a-f]{{16}}' fork.out | awk '{{print $3}}' | tail -n 1)
+  FLOG=$(rewind log --steps "$FID" | grep 'JF ' || true)
+  echo "SCHEDULE=$s FORK_CANDIDATE=$FID"
+  echo "$FLOG"
+  if echo "$FLOG" | grep -q '"enabled_admin_count": 0'; then
+    FORK_ID="$FID"
+    CHOSEN_SCHED="$s"
+    break
+  fi
+done
+echo "CHOSEN_SCHEDULE=$CHOSEN_SCHED"
+echo "FORK_ID=$FORK_ID"
+
+if [ -n "$FORK_ID" ]; then
+  echo "=== STEP 4: REPLAY FAILING FORK ==="
+  timeout 240 rewind replay "$FORK_ID" 2>&1 | tail -n 10
+fi
+"""
+
+    cmd = ssh_base + [f"runuser -u sqlab -- bash -ec {shlex.quote(remote_script)}"]
+    p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=900)
+    out = p.stdout
+    # Scrub raw IP just in case anything echoed it
+    out_clean = out.replace(host, "<SCALEWAY_HOST>")
+    print(out_clean, flush=True)
+
+    parent_id = (re.search(r"PARENT_ID=([0-9a-f]{16})", out_clean) or [None, None])[1]
+    marker_step = (re.search(r"MARKER_STEP=(\d+)", out_clean) or [None, None])[1]
+    fork_id = (re.search(r"FORK_ID=([0-9a-f]{16})", out_clean) or [None, None])[1]
+    chosen_sched = (re.search(r"CHOSEN_SCHEDULE=(\d+)", out_clean) or [None, None])[1]
+    jf_results = [json.loads(m) for m in re.findall(r"JF RESULT=(\{[^\n]+\})", out_clean)]
+
+    baseline_res = jf_results[0] if len(jf_results) >= 1 else {}
+    fork_res = jf_results[-1] if len(jf_results) >= 2 else {}
+
+    baseline_ok = (
+        baseline_res.get("enabled_admin_count") == 1
+        and sorted(baseline_res.get("demote_statuses", [])) == [204, 403]
+    )
+    fork_viol = (
+        fork_res.get("demote_statuses") == [204, 204]
+        and fork_res.get("enabled_admin_count") == 0
+        and fork_res.get("sqlite_admin_perm_count") == 0
+        and fork_res.get("admin1_repromote_status") == 403
+    )
+
+    return {
+        "mode": "rewindvm",
+        "returncode": p.returncode,
+        "seed": 125,
+        "schedule": int(chosen_sched) if chosen_sched else schedule,
+        "parent_recording_id": parent_id,
+        "marker_step": int(marker_step) if marker_step else None,
+        "fork_recording_id": fork_id,
+        "baseline_schedule_0": baseline_res,
+        "fork_schedule": fork_res,
+        "control_baseline_passed": baseline_ok,
+        "reproduced": bool(p.returncode == 0 and fork_viol),
+        "raw_output_sanitized": out_clean[-6000:],
+    }
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Reproduce FAULT-04 (PROP-21 Part 1)")
+    ap.add_argument(
+        "--mode",
+        choices=["auto", "rewindvm", "local-cgroup"],
+        default="auto",
+        help="Execution mode: auto uses rewindvm if $SCALEWAY_IP is set, else local-cgroup",
+    )
+    ap.add_argument("--schedule", type=int, default=1, help="RewindVM fork schedule seed (default 1)")
+    ap.add_argument("--attempts", type=int, default=8, help="Concurrent barrier attempts in local-cgroup mode")
+    ap.add_argument("--out-json", type=Path, help="Optional path to write sanitized JSON summary")
+    args = ap.parse_args()
+
+    mode = args.mode
+    if mode == "auto":
+        mode = "rewindvm" if os.environ.get("SCALEWAY_IP") else "local-cgroup"
+
+    print_banner("FAULT-04 (PROP-21 Part 1)", f"Concurrent Last-Two-Admin Demotion Leaves Zero Admins (mode={mode})")
+    t0 = time.monotonic()
+
+    if mode == "rewindvm":
+        res = run_rewindvm(schedule=args.schedule)
+        ctrl_ok = res["control_baseline_passed"]
+        ctrl_label = "RewindVM baseline schedule 0 (serialized)"
+        ctrl_detail = f"statuses={res['baseline_schedule_0'].get('demote_statuses')}, admins_left={res['baseline_schedule_0'].get('enabled_admins_left')}"
+        actual = (
+            f"Fork {res['fork_recording_id']} (step {res['marker_step']}, schedule {res['schedule']}): "
+            f"statuses={res['fork_schedule'].get('demote_statuses')}, "
+            f"enabled_admin_count={res['fork_schedule'].get('enabled_admin_count')}, "
+            f"sqlite_admin_perm_count={res['fork_schedule'].get('sqlite_admin_perm_count')}, "
+            f"admin1_repromote_status={res['fork_schedule'].get('admin1_repromote_status')}"
+        )
+    else:
+        res = run_local_cgroup(max_attempts=args.attempts)
+        ctrl_ok = res["control_serialized_passed"]
+        ctrl_label = "Serialized demotion control (admin2 -> 204, sole admin1 -> 403)"
+        ctrl_detail = f"statuses={res['control_statuses']}"
+        actual = (
+            f"reproduced={res['reproduced']} over {len(res['attempts'])} attempts; "
+            f"sqlite_admin_perm_count={res['sqlite_admin_permission_count']}, "
+            f"repromote_status={res['demoted_admin_repromote_status']}, "
+            f"post_restart_admins={res['post_restart_enabled_admins']}"
+        )
+
+    summary = {
+        "fault_id": "FAULT-04",
+        "property_id": "PROP-21",
+        "target_version": JELLYFIN_VERSION,
+        "target_commit": JELLYFIN_COMMIT,
+        "target_image": JELLYFIN_IMAGE,
+        "elapsed_s": round(time.monotonic() - t0, 2),
+        **res,
+    }
+
+    if args.out_json:
+        args.out_json.parent.mkdir(parents=True, exist_ok=True)
+        args.out_json.write_text(
+            json.dumps(sanitize_for_evidence(summary), indent=2) + "\n", encoding="utf-8"
+        )
+
+    print_summary(
+        control_label=ctrl_label,
+        control_passed=ctrl_ok,
+        control_detail=ctrl_detail,
+        expected="Concurrent demotion of the last two admins serializes so at most one succeeds ([204, 403]) and >= 1 admin remains.",
+        actual=actual,
+        reproduced=bool(res["reproduced"]),
+    )
+    return 0 if res["reproduced"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

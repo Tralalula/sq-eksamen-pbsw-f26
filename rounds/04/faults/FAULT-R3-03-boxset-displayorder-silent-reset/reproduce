@@ -1,0 +1,383 @@
+#!/usr/bin/env python3
+"""
+FAULT-R3-03 (PROP-11 emergent) — Single-command reproduction:
+Adding items to an unlocked BoxSet collection (POST /Collections/{id}/Items)
+triggers MetadataService.RefreshWithProviders, which collides with BoxSet()'s
+non-empty constructor default DisplayOrder="PremiereDate" and silently clobbers
+custom DisplayOrder ("SortName" or "Default") back to "PremiereDate" in SQLite
+BaseItems.Data and collection.xml across cold restarts.
+
+Includes:
+  - Control A (no-add control): Collection with DisplayOrder="SortName" untouched
+    retains "SortName" across cold restart in API, SQLite, and collection.xml.
+  - Control B (PROP-11 SQLite dedup disproof check): single-call ids=V1,V2,V2,V3
+    stores only 3 distinct LinkedChildren rows (ItemPersistenceService.cs:604-613).
+  - Trigger A: DisplayOrder="SortName" + POST /Collections/{id}/Items -> resets to "PremiereDate"
+  - Trigger B: DisplayOrder="Default" + POST /Collections/{id}/Items -> resets to "PremiereDate"
+  - Optional --media-dir: real Chrome recording showing Collection item order & Edit Metadata
+    DisplayOrder flipping from SortName (Alpha_2024 before Zeta_2000) to PremiereDate
+    (Zeta_2000, Middle_2010, Alpha_2024) after adding Middle_2010 and reloading!
+"""
+
+from __future__ import annotations
+
+import argparse
+import glob
+import json
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(REPO_ROOT / "rounds" / "04" / "lib"))
+
+from jf_common import (  # noqa: E402
+    DisposableJellyfin,
+    JELLYFIN_COMMIT,
+    JELLYFIN_IMAGE,
+    JELLYFIN_VERSION,
+    db_query,
+    gid,
+    make_synthetic_mp4,
+    print_banner,
+    print_summary,
+    sanitize_for_evidence,
+)
+
+ADMIN_USER = "repro_admin"
+ADMIN_PASS = "ReproAdmin!23"
+
+
+def get_display_order_db(config_dir: Path, collection_name: str) -> str | None:
+    rows = db_query(
+        config_dir,
+        "SELECT Data FROM BaseItems WHERE Name = ? AND Type LIKE '%BoxSet%'",
+        (collection_name,),
+    )
+    if not rows:
+        return None
+    raw = rows[0]["Data"]
+    if not raw:
+        return None
+    try:
+        return json.loads(raw).get("DisplayOrder")
+    except Exception:
+        return None
+
+
+def get_collection_xml_display_order(config_dir: Path, collection_name: str) -> str | None:
+    for p in glob.glob(str(config_dir / "data" / "collections" / "*" / "collection.xml")):
+        txt = Path(p).read_text(errors="replace")
+        if f"<LocalTitle>{collection_name}</LocalTitle>" in txt or collection_name in Path(p).parent.name:
+            import xml.etree.ElementTree as ET
+            try:
+                root = ET.fromstring(txt)
+                return root.findtext("DisplayOrder")
+            except Exception:
+                return None
+    return None
+
+
+def set_movie_year(jf: DisposableJellyfin, admin_id: str, movie_id: str, year: int) -> None:
+    _, obj = jf.client.request("GET", f"/Users/{admin_id}/Items/{movie_id}")
+    obj["PremiereDate"] = f"{year}-06-15T00:00:00.0000000Z"
+    obj["ProductionYear"] = year
+    st, _ = jf.client.request("POST", f"/Items/{movie_id}", body=obj)
+    assert st == 204
+
+
+def set_collection_display_order(jf: DisposableJellyfin, admin_id: str, col_id: str, order: str) -> None:
+    _, obj = jf.client.request("GET", f"/Users/{admin_id}/Items/{col_id}")
+    obj["DisplayOrder"] = order
+    st, _ = jf.client.request("POST", f"/Items/{col_id}", body=obj)
+    assert st == 204
+
+
+def read_collection_ui_cards(cdp: Any) -> list[str]:
+    return cdp.eval_js(
+        """(() => Array.from(document.querySelectorAll('.itemsContainer .card .cardText-first, .childrenItemsContainer .card .cardText-first'))
+          .map(el => (el.innerText || '').trim())
+          .filter(Boolean)
+        )()"""
+    ) or []
+
+
+def capture_boxset_ui(
+    jf: DisposableJellyfin,
+    server_id: str,
+    server_name: str,
+    admin_id: str,
+    admin_token: str,
+    col_id: str,
+    middle_movie_id: str,
+    media_dir: Path,
+) -> dict[str, Any]:
+    from browser_capture import BrowserSession  # noqa: E402
+
+    media_dir.mkdir(parents=True, exist_ok=True)
+    mp4_path = media_dir / "fault-r3-03-boxset-displayorder-reset.mp4"
+    ss_initial = media_dir / "01-collection-sortname-order-initial.png"
+    ss_after_add = media_dir / "02-collection-reverted-to-premieredate.png"
+    ss_metadata = media_dir / "03-edit-metadata-shows-release-date.png"
+
+    with BrowserSession(record_video=True) as bs:
+        assert bs.cdp is not None
+        bs.pre_authenticate(
+            jf.base_url,
+            server_id,
+            server_name,
+            admin_id,
+            admin_token,
+            target_route=f"details?id={col_id}",
+        )
+        bs.wait_settled(timeout_s=20.0, require_selector=".card")
+        time.sleep(1.2)
+
+        bs.start_recording(mp4_path, fps=12)
+        time.sleep(1.5)
+        cards_initial = read_collection_ui_cards(bs.cdp)
+        bs.cdp.screenshot(ss_initial)
+
+        # Add Middle_2010 to the collection via standard endpoint
+        st_add, _ = jf.client.request("POST", f"/Collections/{col_id}/Items", query={"ids": middle_movie_id})
+        assert st_add == 204
+        time.sleep(2.5)  # allow queued MetadataService refresh to complete
+
+        # Reload collection page -> cards flip from alphabetical (Alpha_2024, Zeta_2000) to PremiereDate (Zeta_2000, Middle_2010, Alpha_2024)!
+        bs.cdp.call("Page.reload", {"ignoreCache": True})
+        bs.wait_settled(timeout_s=20.0, require_selector=".card")
+        time.sleep(2.2)
+        cards_after = read_collection_ui_cards(bs.cdp)
+        bs.cdp.screenshot(ss_after_add)
+
+        # Open '...' -> Edit metadata so the viewer directly sees "Display order: Release date"
+        more_pt = bs.cdp.eval_js(
+            """(() => {
+              const btn = document.querySelector('.detailPagePrimaryContainer .btnMoreCommands, button[title="More"], button[aria-label="More"]');
+              if (!btn) return null;
+              const r = btn.getBoundingClientRect();
+              return {x: r.left + r.width/2, y: r.top + r.height/2};
+            })()"""
+        )
+        metadata_select_val = None
+        if more_pt:
+            bs.cdp.mouse_click(more_pt["x"], more_pt["y"])
+            time.sleep(0.8)
+            edit_pt = bs.cdp.eval_js(
+                """(() => {
+                  const items = Array.from(document.querySelectorAll('.actionSheetMenuItem, button, [role="menuitem"]'));
+                  for (const el of items) {
+                    if ((el.innerText || '').trim().toLowerCase() === 'edit metadata') {
+                      const r = el.getBoundingClientRect();
+                      if (r.width > 0 && r.height > 0) return {x: r.left + r.width/2, y: r.top + r.height/2};
+                    }
+                  }
+                  return null;
+                })()"""
+            )
+            if edit_pt:
+                bs.cdp.mouse_click(edit_pt["x"], edit_pt["y"])
+                time.sleep(1.5)
+                metadata_select_val = bs.cdp.eval_js(
+                    """(() => {
+                      const sel = document.querySelector('#selectDisplayOrder, select[id*="DisplayOrder"]');
+                      if (!sel) return null;
+                      sel.scrollIntoView({block: 'center'});
+                      return { value: sel.value, text: sel.options[sel.selectedIndex]?.text || '' };
+                    })()"""
+                )
+                time.sleep(1.2)
+                bs.cdp.screenshot(ss_metadata)
+                time.sleep(1.2)
+        bs.stop_recording()
+
+    return {
+        "video": mp4_path.name,
+        "screenshots": [ss_initial.name, ss_after_add.name] + ([ss_metadata.name] if ss_metadata.exists() else []),
+        "cards_initial_sortname": cards_initial,
+        "cards_after_add_reload": cards_after,
+        "edit_metadata_display_order": metadata_select_val,
+    }
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Reproduce FAULT-R3-03 (PROP-11 emergent)")
+    ap.add_argument("--out-json", type=Path, help="Optional path to write sanitized JSON summary")
+    ap.add_argument("--media-dir", type=Path, help="Optional directory to record Chrome Collection UI video & screenshots")
+    args = ap.parse_args()
+
+    print_banner("FAULT-R3-03 (PROP-11 emergent)", "Adding Items to BoxSet Silently Overwrites Custom DisplayOrder to PremiereDate")
+    t0 = time.monotonic()
+
+    # Isolate container from external TMDB/OMDB (matching offline/air-gapped LAN servers where
+    # BoxSet metadata refresh re-runs BoxSetXmlProvider on AddToCollectionAsync).
+    with DisposableJellyfin(
+        "r3-03",
+        extra_docker_args=[
+            "--add-host", "api.themoviedb.org:127.0.0.1",
+            "--add-host", "image.tmdb.org:127.0.0.1",
+            "--add-host", "www.omdbapi.com:127.0.0.1",
+        ],
+    ) as jf:
+        make_synthetic_mp4(jf.media_dir / "Alpha_2024.mp4", color="steelblue", duration_s=5)
+        make_synthetic_mp4(jf.media_dir / "Middle_2010.mp4", color="olive", duration_s=5)
+        make_synthetic_mp4(jf.media_dir / "Zeta_2000.mp4", color="maroon", duration_s=5)
+
+        pub = jf.start()
+        assert pub is not None
+        server_id = pub["Id"]
+        server_name = pub.get("ServerName", "R3-03")
+        jf.client.complete_wizard(ADMIN_USER, ADMIN_PASS, server_name="R3-03")
+        auth = jf.client.login(ADMIN_USER, ADMIN_PASS)
+        admin_id = auth["User"]["Id"]
+
+        jf.client.add_movie_library("Movies", "/media")
+        movies = jf.client.wait_for_movies(["Alpha", "Middle", "Zeta"])
+        set_movie_year(jf, admin_id, movies["Alpha"], 2024)
+        set_movie_year(jf, admin_id, movies["Middle"], 2010)
+        set_movie_year(jf, admin_id, movies["Zeta"], 2000)
+
+        # Create 3 BoxSets: Control (no add), Arm A (SortName + add), Arm B (Default + dup-ids add)
+        _, c_ctrl = jf.client.request("POST", "/Collections", query={"name": "Box_Control_NoAdd", "ids": f"{movies['Alpha']},{movies['Zeta']}"})
+        _, c_sort = jf.client.request("POST", "/Collections", query={"name": "Box_SortName_Add", "ids": f"{movies['Alpha']},{movies['Zeta']}"})
+        _, c_def = jf.client.request("POST", "/Collections", query={"name": "Box_Default_Add", "ids": movies["Alpha"]})
+        time.sleep(1.5)
+
+        set_collection_display_order(jf, admin_id, c_ctrl["Id"], "SortName")
+        set_collection_display_order(jf, admin_id, c_sort["Id"], "SortName")
+        set_collection_display_order(jf, admin_id, c_def["Id"], "Default")
+        time.sleep(1.5)
+
+        pre_ctrl_db = get_display_order_db(jf.config_dir, "Box_Control_NoAdd")
+        pre_sort_db = get_display_order_db(jf.config_dir, "Box_SortName_Add")
+        pre_sort_xml = get_collection_xml_display_order(jf.config_dir, "Box_SortName_Add")
+        pre_def_db = get_display_order_db(jf.config_dir, "Box_Default_Add")
+        print(
+            f"[1/3] Pre-mutation verified: control_db={pre_ctrl_db!r}, "
+            f"sort_db={pre_sort_db!r} (xml={pre_sort_xml!r}), default_db={pre_def_db!r}",
+            flush=True,
+        )
+
+        # Arm A: Add Middle_2010 to Box_SortName_Add (via browser capture if --media-dir)
+        ui_info: dict[str, Any] | None = None
+        if args.media_dir is not None:
+            print("[2/3] Capturing Chrome Collection UI before/after adding Middle (2010)...", flush=True)
+            ui_info = capture_boxset_ui(
+                jf, server_id, server_name, admin_id, auth["AccessToken"],
+                c_sort["Id"], movies["Middle"], args.media_dir,
+            )
+        else:
+            print("[2/3] Adding Middle (2010) to Box_SortName_Add and duplicate ids to Box_Default_Add...", flush=True)
+            st_a, _ = jf.client.request("POST", f"/Collections/{c_sort['Id']}/Items", query={"ids": movies["Middle"]})
+            assert st_a == 204
+
+        # Arm B: Single-call duplicate ids=Alpha,Middle,Middle,Zeta on Box_Default_Add
+        st_b, _ = jf.client.request(
+            "POST",
+            f"/Collections/{c_def['Id']}/Items",
+            query={"ids": f"{movies['Alpha']},{movies['Middle']},{movies['Middle']},{movies['Zeta']}"},
+        )
+        assert st_b == 204
+        time.sleep(3.0)
+
+        post_ctrl_db = get_display_order_db(jf.config_dir, "Box_Control_NoAdd")
+        post_sort_db = get_display_order_db(jf.config_dir, "Box_SortName_Add")
+        post_sort_xml = get_collection_xml_display_order(jf.config_dir, "Box_SortName_Add")
+        post_def_db = get_display_order_db(jf.config_dir, "Box_Default_Add")
+
+        # Verify SQLite LinkedChildren dedup on Box_Default_Add (PROP-11 disproof check)
+        linked_rows = db_query(
+            jf.config_dir,
+            "SELECT lc.ChildId, lc.SortOrder, bi.Name FROM LinkedChildren lc "
+            "JOIN BaseItems p ON p.Id = lc.ParentId "
+            "LEFT JOIN BaseItems bi ON bi.Id = lc.ChildId "
+            "WHERE p.Name = 'Box_Default_Add' ORDER BY lc.SortOrder",
+        )
+        print(
+            f"      Post-add: control_db={post_ctrl_db!r}, sort_db={post_sort_db!r} (xml={post_sort_xml!r}), "
+            f"default_db={post_def_db!r}, Box_Default_Add SQLite LinkedChildren count={len(linked_rows)}",
+            flush=True,
+        )
+
+        # Cold restart verification
+        print("[3/3] Restarting server to verify persistence across cold restart...", flush=True)
+        jf.restart()
+        jf.client.login(ADMIN_USER, ADMIN_PASS)
+        _, api_ctrl = jf.client.request("GET", f"/Users/{admin_id}/Items/{c_ctrl['Id']}")
+        _, api_sort = jf.client.request("GET", f"/Users/{admin_id}/Items/{c_sort['Id']}")
+        _, api_def = jf.client.request("GET", f"/Users/{admin_id}/Items/{c_def['Id']}")
+
+        ctrl_ok = (
+            pre_ctrl_db == "SortName"
+            and post_ctrl_db == "SortName"
+            and api_ctrl.get("DisplayOrder") == "SortName"
+            and len(linked_rows) == 3
+        )
+        sort_clobbered = (
+            pre_sort_db == "SortName"
+            and post_sort_db == "PremiereDate"
+            and api_sort.get("DisplayOrder") == "PremiereDate"
+        )
+        def_clobbered = (
+            pre_def_db == "Default"
+            and post_def_db == "PremiereDate"
+            and api_def.get("DisplayOrder") == "PremiereDate"
+        )
+        reproduced = bool(ctrl_ok and sort_clobbered and def_clobbered)
+
+        summary = {
+            "fault_id": "FAULT-R3-03",
+            "property_id": "PROP-11",
+            "target_version": JELLYFIN_VERSION,
+            "target_commit": JELLYFIN_COMMIT,
+            "target_image": JELLYFIN_IMAGE,
+            "elapsed_s": round(time.monotonic() - t0, 2),
+            "controls": {
+                "no_add_sortname_pre_db": pre_ctrl_db,
+                "no_add_sortname_post_db": post_ctrl_db,
+                "no_add_sortname_post_restart_api": api_ctrl.get("DisplayOrder"),
+                "prop11_sqlite_linked_children_count_for_4_ids_with_dup": len(linked_rows),
+                "all_passed": ctrl_ok,
+            },
+            "violations": {
+                "sortname_add_arm": {
+                    "pre_db": pre_sort_db,
+                    "pre_xml": pre_sort_xml,
+                    "post_db": post_sort_db,
+                    "post_xml": post_sort_xml,
+                    "post_restart_api": api_sort.get("DisplayOrder"),
+                },
+                "default_add_arm": {
+                    "pre_db": pre_def_db,
+                    "post_db": post_def_db,
+                    "post_restart_api": api_def.get("DisplayOrder"),
+                },
+            },
+            "ui_evidence": ui_info,
+            "reproduced": reproduced,
+        }
+
+        if args.out_json:
+            args.out_json.parent.mkdir(parents=True, exist_ok=True)
+            args.out_json.write_text(
+                json.dumps(sanitize_for_evidence(summary), indent=2) + "\n", encoding="utf-8"
+            )
+
+        print_summary(
+            control_label="No-add BoxSet retains DisplayOrder='SortName' across restart + PROP-11 SQLite dedup (3 rows)",
+            control_passed=ctrl_ok,
+            control_detail=f"no_add={api_ctrl.get('DisplayOrder')!r}, linked_children_rows={len(linked_rows)}",
+            expected="Adding an item preserves DisplayOrder='SortName' / 'Default'.",
+            actual=(
+                f"Box_SortName_Add silently reset {pre_sort_db!r} -> {post_sort_db!r} (xml: {pre_sort_xml!r} -> {post_sort_xml!r}, "
+                f"post-restart API={api_sort.get('DisplayOrder')!r}); "
+                f"Box_Default_Add reset {pre_def_db!r} -> {post_def_db!r}."
+            ),
+            reproduced=reproduced,
+        )
+        return 0 if reproduced else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

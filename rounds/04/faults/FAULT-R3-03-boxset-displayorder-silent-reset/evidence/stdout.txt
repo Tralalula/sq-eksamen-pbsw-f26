@@ -1,0 +1,19 @@
+
+==============================================================================
+FAULT-R3-03 (PROP-11 emergent): Adding Items to BoxSet Silently Overwrites Custom DisplayOrder to PremiereDate
+Target: Jellyfin 12.4.0 (jellyfin/jellyfin@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771)
+==============================================================================
+
+[1/3] Pre-mutation verified: control_db='SortName', sort_db='SortName' (xml='SortName'), default_db='Default'
+[2/3] Capturing Chrome Collection UI before/after adding Middle (2010)...
+      Post-add: control_db='SortName', sort_db='PremiereDate' (xml='PremiereDate'), default_db='PremiereDate', Box_Default_Add SQLite LinkedChildren count=3
+[3/3] Restarting server to verify persistence across cold restart...
+
+------------------------------------------------------------------------------
+CONTROL   : PASS — No-add BoxSet retains DisplayOrder='SortName' across restart + PROP-11 SQLite dedup (3 rows)
+            no_add='SortName', linked_children_rows=3
+EXPECTED  : Adding an item preserves DisplayOrder='SortName' / 'Default'.
+ACTUAL    : Box_SortName_Add silently reset 'SortName' -> 'PremiereDate' (xml: 'SortName' -> 'PremiereDate', post-restart API='PremiereDate'); Box_Default_Add reset 'Default' -> 'PremiereDate'.
+VERDICT   : DEFECT REPRODUCED
+------------------------------------------------------------------------------
+
